@@ -81,6 +81,7 @@ class Work extends Model
         'invoice_amount',
         'amount_without_gst',
         'gst_amount',
+        'invoice_id',
         'actual_value',
         'realised_value',
         'fair_market_value',
@@ -188,6 +189,11 @@ class Work extends Model
     public function billingDoneBy()
     {
         return $this->belongsTo(User::class, 'billing_done_by');
+    }
+
+    public function invoice()
+    {
+        return $this->belongsTo(Invoice::class);
     }
 
     public function relatives()

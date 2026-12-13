@@ -3,7 +3,13 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use App\Models\CompanySetting;
+use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Models\Valuer;
 use App\Models\Work;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class AccountController extends Controller
@@ -41,6 +47,7 @@ class AccountController extends Controller
             'inspection',
             'report',
             'billingDoneBy',
+            'invoice',
         ])->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
 
         $countPending = Work::whereIn('result', self::POSITIVE_RESULTS)->where('is_billing_done', false)->count();
@@ -48,8 +55,46 @@ class AccountController extends Controller
         $countPaymentDone = Work::whereIn('result', self::POSITIVE_RESULTS)->where('payment_status', 'Paid')->count();
 
         $dropdownData = $this->getDropdownData();
+        $valuers = Valuer::orderBy('code')->get();
+        $valuerProfiles = $valuers->mapWithKeys(function (Valuer $v) {
+            return [
+                $v->code => [
+                    'id' => $v->id,
+                    'code' => $v->code,
+                    'name' => $v->name,
+                    'invoice_format' => $v->invoice_format,
+                    'format_label' => Valuer::FORMATS[$v->invoice_format] ?? $v->invoice_format,
+                    'is_non_gst' => $v->isNonGst(),
+                    'company_name' => $v->company_name,
+                    'gstin' => $v->gstin,
+                    'pan' => $v->pan,
+                    'state_name' => $v->state_name ?? 'West Bengal',
+                    'state_code' => (string) ($v->state_code ?? '19'),
+                    'bank_name' => $v->bank_name,
+                    'upi_id' => $v->upi_id,
+                    'has_qr_image' => !empty($v->qr_image_path),
+                    'default_sac_code' => $v->default_sac_code ?? '998331',
+                    'default_gst_rate' => $v->isNonGst() ? 0.0 : (float) ($v->default_gst_rate ?? 18),
+                    'default_taxable_amount' => (float) ($v->default_taxable_amount ?? 3000),
+                    'default_particulars_prefix' => $v->default_particulars_prefix ?? 'VALUATION FEES',
+                    'next_invoice_number' => Invoice::generateNextNumber($v),
+                ],
+            ];
+        });
+        $defaultValuer = $valuers->first();
+        $nextInvoiceNumber = $defaultValuer ? Invoice::generateNextNumber($defaultValuer) : Invoice::generateNextNumber();
 
-        return view('account.index', compact('works', 'tab', 'countPending', 'countBilled', 'countPaymentDone', 'dropdownData'));
+        return view('account.index', compact(
+            'works',
+            'tab',
+            'countPending',
+            'countBilled',
+            'countPaymentDone',
+            'dropdownData',
+            'valuers',
+            'valuerProfiles',
+            'nextInvoiceNumber'
+        ));
     }
 
     private function applyFilters($query, Request $request)
@@ -115,7 +160,7 @@ class AccountController extends Controller
                 $q->where('name', 'Bank Branch');
             })->pluck('name', 'id'),
             'work_types' => ['Valuation', 'Fair Rent Valuation', 'Estimate', 'Completion Certificate', 'Vetting'],
-            'valuers' => ['a', 'b', 'c', 'd'],
+            'valuers' => Valuer::orderBy('code')->pluck('name', 'code')->toArray(),
         ];
     }
 
@@ -184,5 +229,232 @@ class AccountController extends Controller
         $work->save();
 
         return response()->json(['success' => true, 'message' => 'Billing updated.']);
+    }
+
+    public function nextInvoiceNumber(Request $request)
+    {
+        $user = auth()->user();
+        if (!$this->canManageBilling($user)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
+        }
+
+        $date = $request->filled('date') ? Carbon::parse($request->input('date')) : now();
+        $valuer = $request->filled('valuer_id')
+            ? Valuer::find($request->input('valuer_id'))
+            : Valuer::findByCodeOrFirst($request->input('valuer_code'));
+
+        return response()->json([
+            'success' => true,
+            'invoice_number' => Invoice::generateNextNumber($valuer, $date),
+        ]);
+    }
+
+    public function createInvoice(Request $request)
+    {
+        $user = auth()->user();
+        if (!$this->canManageBilling($user)) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
+        }
+
+        $validated = $request->validate([
+            'work_ids' => 'required|array|min:1',
+            'work_ids.*' => 'required|integer|distinct|exists:works,id',
+            'valuer_id' => 'nullable|integer|exists:valuers,id',
+            'valuer_code' => 'nullable|string|max:50',
+            'invoice_number' => 'required|string|max:255|unique:invoices,invoice_number',
+            'invoice_date' => 'required|date',
+            'reference_no_date' => 'nullable|string|max:255',
+            'other_references' => 'nullable|string|max:255',
+            'buyers_order_no' => 'nullable|string|max:255',
+            'buyers_order_date' => 'nullable|date',
+            'buyer_name' => 'required|string|max:255',
+            'buyer_address' => 'nullable|string|max:1000',
+            'buyer_phone' => 'nullable|string|max:50',
+            'buyer_gstin' => 'nullable|string|max:30',
+            'buyer_pan' => 'nullable|string|max:20',
+            'buyer_state_name' => 'nullable|string|max:100',
+            'buyer_state_code' => 'nullable|string|max:10',
+            'payment_status' => ['required', Rule::in(['Payment Due', 'Paid'])],
+            'items' => 'required|array|min:1',
+            'items.*.work_id' => 'required|integer|distinct',
+            'items.*.particulars' => 'required|string|max:500',
+            'items.*.hsn_sac' => 'nullable|string|max:30',
+            'items.*.gst_rate' => 'required|numeric|min:0|max:100',
+            'items.*.quantity' => 'nullable|string|max:50',
+            'items.*.rate' => 'nullable|numeric|min:0',
+            'items.*.per' => 'nullable|string|max:30',
+            'items.*.taxable_amount' => 'required|numeric|min:0',
+        ]);
+
+        $workIds = collect($validated['work_ids'])->map(fn ($id) => (int) $id)->values();
+        $itemsByWork = collect($validated['items'])->keyBy(fn ($item) => (int) $item['work_id']);
+
+        if ($itemsByWork->keys()->sort()->values()->all() !== $workIds->sort()->values()->all()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invoice line items must match the selected works.',
+            ], 422);
+        }
+
+        $firstWork = Work::find($workIds->first());
+        $valuer = !empty($validated['valuer_id'])
+            ? Valuer::findOrFail($validated['valuer_id'])
+            : Valuer::findByCodeOrFirst($validated['valuer_code'] ?? $firstWork?->valuer);
+
+        $isNonGst = $valuer->isNonGst();
+        $companyStateCode = trim((string) ($valuer->state_code ?? ''));
+        $buyerStateCode = trim((string) ($validated['buyer_state_code'] ?? ''));
+        $isIgst = !$isNonGst && $buyerStateCode !== '' && $companyStateCode !== '' && $buyerStateCode !== $companyStateCode;
+
+        try {
+            $invoice = DB::transaction(function () use ($workIds, $itemsByWork, $validated, $valuer, $isNonGst, $buyerStateCode, $isIgst, $user) {
+                $works = Work::whereIn('id', $workIds)->lockForUpdate()->get()->keyBy('id');
+
+                if ($works->count() !== $workIds->count()) {
+                    throw new \RuntimeException('One or more selected works were not found.');
+                }
+
+                foreach ($works as $work) {
+                    if (!in_array($work->result, self::POSITIVE_RESULTS, true)) {
+                        throw new \RuntimeException("Work #{$work->id} does not have a positive result.");
+                    }
+                    if ($work->is_billing_done) {
+                        throw new \RuntimeException("Work #{$work->id} is already marked as billed.");
+                    }
+                }
+
+                $totalTaxable = 0.0;
+                $totalCgst = 0.0;
+                $totalSgst = 0.0;
+                $totalIgst = 0.0;
+                $firstGstRate = null;
+                $preparedItems = [];
+                $slNo = 1;
+
+                foreach ($workIds as $workId) {
+                    $itemData = $itemsByWork->get($workId);
+                    $taxable = round((float) $itemData['taxable_amount'], 2);
+                    $gstRate = $isNonGst ? 0.0 : round((float) $itemData['gst_rate'], 2);
+                    $firstGstRate ??= $gstRate;
+
+                    $taxAmount = $isNonGst ? 0.0 : round($taxable * ($gstRate / 100), 2);
+                    if ($isNonGst) {
+                        $igst = 0.0;
+                        $cgst = 0.0;
+                        $sgst = 0.0;
+                    } elseif ($isIgst) {
+                        $igst = $taxAmount;
+                        $cgst = 0.0;
+                        $sgst = 0.0;
+                    } else {
+                        $cgst = round($taxAmount / 2, 2);
+                        $sgst = round($taxAmount - $cgst, 2);
+                        $igst = 0.0;
+                    }
+
+                    $lineTotal = round($taxable + $cgst + $sgst + $igst, 2);
+
+                    $totalTaxable += $taxable;
+                    $totalCgst += $cgst;
+                    $totalSgst += $sgst;
+                    $totalIgst += $igst;
+
+                    $preparedItems[] = [
+                        'work' => $works->get($workId),
+                        'row' => [
+                            'work_id' => $workId,
+                            'sl_no' => $slNo++,
+                            'particulars' => trim((string) $itemData['particulars']),
+                            'hsn_sac' => !empty($itemData['hsn_sac']) ? $itemData['hsn_sac'] : $valuer->default_sac_code,
+                            'gst_rate' => $gstRate,
+                            'quantity' => $itemData['quantity'] ?? null,
+                            'rate' => $itemData['rate'] ?? null,
+                            'per' => $itemData['per'] ?? null,
+                            'taxable_amount' => $taxable,
+                            'cgst_amount' => $cgst,
+                            'sgst_amount' => $sgst,
+                            'igst_amount' => $igst,
+                            'total_amount' => $lineTotal,
+                        ],
+                    ];
+                }
+
+                $effectiveGstRate = $isNonGst ? 0.0 : ($firstGstRate ?? (float) $valuer->default_gst_rate);
+                $totalTax = round($totalCgst + $totalSgst + $totalIgst, 2);
+                $grandTotal = round($totalTaxable + $totalTax, 2);
+
+                $invoice = Invoice::create([
+                    'valuer_id' => $valuer->id,
+                    'valuer_code' => $valuer->code,
+                    'invoice_format' => $valuer->invoice_format,
+                    'invoice_number' => trim($validated['invoice_number']),
+                    'invoice_date' => $validated['invoice_date'],
+                    'reference_no_date' => $validated['reference_no_date'] ?? null,
+                    'other_references' => $validated['other_references'] ?? null,
+                    'buyers_order_no' => $validated['buyers_order_no'] ?? null,
+                    'buyers_order_date' => $validated['buyers_order_date'] ?? null,
+                    'buyer_name' => trim($validated['buyer_name']),
+                    'buyer_address' => $validated['buyer_address'] ?? null,
+                    'buyer_phone' => $validated['buyer_phone'] ?? null,
+                    'buyer_gstin' => !empty($validated['buyer_gstin']) ? strtoupper(trim($validated['buyer_gstin'])) : null,
+                    'buyer_pan' => !empty($validated['buyer_pan']) ? strtoupper(trim($validated['buyer_pan'])) : null,
+                    'buyer_state_name' => $validated['buyer_state_name'] ?? null,
+                    'buyer_state_code' => $buyerStateCode ?: null,
+                    'taxable_value' => round($totalTaxable, 2),
+                    'gst_rate' => $effectiveGstRate,
+                    'cgst_rate' => ($isNonGst || $isIgst) ? 0 : round($effectiveGstRate / 2, 2),
+                    'cgst_amount' => round($totalCgst, 2),
+                    'sgst_rate' => ($isNonGst || $isIgst) ? 0 : round($effectiveGstRate / 2, 2),
+                    'sgst_amount' => round($totalSgst, 2),
+                    'igst_rate' => (!$isNonGst && $isIgst) ? $effectiveGstRate : 0,
+                    'igst_amount' => round($totalIgst, 2),
+                    'total_tax_amount' => $totalTax,
+                    'total_amount' => $grandTotal,
+                    'payment_status' => $validated['payment_status'],
+                    'company_snapshot' => $valuer->toArray(),
+                    'created_by' => $user->id,
+                ]);
+
+                $now = now();
+                foreach ($preparedItems as $entry) {
+                    $row = $entry['row'];
+                    $row['invoice_id'] = $invoice->id;
+                    InvoiceItem::create($row);
+
+                    /** @var Work $work */
+                    $work = $entry['work'];
+                    $work->invoice_id = $invoice->id;
+                    $work->is_billing_done = true;
+                    $work->billing_done_at = $now;
+                    $work->billing_done_by = $user->id;
+                    $work->payment_status = $validated['payment_status'];
+                    $work->invoice_number = $invoice->invoice_number;
+                    $work->invoice_date = $invoice->invoice_date;
+                    $work->amount_without_gst = $row['taxable_amount'];
+                    $work->gst_amount = round($row['cgst_amount'] + $row['sgst_amount'] + $row['igst_amount'], 2);
+                    $work->invoice_amount = $row['total_amount'];
+                    $work->save();
+                }
+
+                return $invoice;
+            });
+        } catch (\RuntimeException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Invoice generated and selected works marked as billed.',
+            'invoice_id' => $invoice->id,
+            'invoice_number' => $invoice->invoice_number,
+            'pdf_url' => route('invoices.pdf', $invoice->id),
+        ]);
+    }
+
+    private function canManageBilling($user): bool
+    {
+        return $user->roles->contains('name', 'Super Admin')
+            || $user->roles->contains('name', 'KKDA Admin')
+            || $user->roles->contains('name', 'Accountant');
     }
 }

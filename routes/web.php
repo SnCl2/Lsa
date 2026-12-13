@@ -17,6 +17,9 @@ use App\Http\Controllers\LoanTypeController;
 use App\Http\Controllers\ProjectNameController;
 use App\Http\Controllers\BankNameController;
 use App\Http\Controllers\SourceController;
+use App\Http\Controllers\CompanySettingController;
+use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\ValuerController;
 // Redirect '/' to Dashboard if logged in
 Route::get('/', function () {
     // echo("expired license key");
@@ -55,6 +58,10 @@ Route::middleware(['auth'])->group(function () {
         Route::post('users/{user}/impersonate', [UserController::class, 'impersonate'])->name('users.impersonate');
         Route::post('users/{user}/toggle-login', [UserController::class, 'toggleLogin'])->name('users.toggleLogin');
         Route::resource('roles', UserRoleController::class)->except(['show']);
+        Route::get('valuers/format-preview', [ValuerController::class, 'previewFormat'])->name('valuers.format-preview');
+        Route::resource('valuers', ValuerController::class)->except(['show']);
+        Route::get('company-settings', [CompanySettingController::class, 'edit'])->name('company-settings.edit');
+        Route::put('company-settings', [CompanySettingController::class, 'update'])->name('company-settings.update');
         Route::resource('loan-types', LoanTypeController::class)->except(['show']);
         Route::resource('project-names', ProjectNameController::class)->except(['show']);
         Route::resource('bank-names', BankNameController::class)->except(['show']);
@@ -74,6 +81,9 @@ Route::middleware(['auth'])->group(function () {
 
     Route::middleware('role:Super Admin,KKDA Admin,Accountant')->group(function () {
         Route::get('account', [AccountController::class, 'index'])->name('account.index');
+        Route::get('account/next-invoice-number', [AccountController::class, 'nextInvoiceNumber'])->name('account.nextInvoiceNumber');
+        Route::post('account/invoices', [AccountController::class, 'createInvoice'])->name('account.createInvoice');
+        Route::get('invoices/{invoice}/pdf', [InvoiceController::class, 'downloadPdf'])->name('invoices.pdf');
         Route::post('works/{work}/mark-billing-done', [AccountController::class, 'markBillingDone'])->name('works.markBillingDone');
         Route::patch('works/{work}/billing', [AccountController::class, 'updateBilling'])->name('works.updateBilling');
     });

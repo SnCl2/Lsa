@@ -18,12 +18,12 @@
         @csrf
         <div>
             <label class="block text-sm font-medium text-gray-700">Name</label>
-            <input type="text" name="name" class="w-full px-4 py-2 border rounded-lg focus:ring focus:ring-blue-300" required>
+            <input type="text" name="name" value="{{ old('name') }}" class="w-full px-4 py-2 border rounded-lg focus:ring focus:ring-blue-300" required>
         </div>
 
         <div>
             <label class="block text-sm font-medium text-gray-700">Email</label>
-            <input type="email" name="email" class="w-full px-4 py-2 border rounded-lg focus:ring focus:ring-blue-300" required>
+            <input type="email" name="email" value="{{ old('email') }}" class="w-full px-4 py-2 border rounded-lg focus:ring focus:ring-blue-300" required>
         </div>
 
         <div>
@@ -33,15 +33,25 @@
 
         <div>
             <label class="block text-sm font-medium text-gray-700">Roles</label>
-            <select name="roles[]" class="w-full px-4 py-2 border rounded-lg focus:ring focus:ring-blue-300" multiple required>
+            <select name="roles[]" id="rolesSelect" class="w-full px-4 py-2 border rounded-lg focus:ring focus:ring-blue-300" multiple required>
                 @foreach($roles as $role)
-                    <option value="{{ $role->id }}">{{ $role->name }}</option>
+                    <option value="{{ $role->id }}" data-role-name="{{ $role->name }}"
+                        {{ in_array($role->id, (array) old('roles', [])) ? 'selected' : '' }}>
+                        {{ $role->name }}
+                    </option>
                 @endforeach
             </select>
         </div>
 
+        <div id="gstNumberWrapper" style="display: none;">
+            <label class="block text-sm font-medium text-gray-700">GST Number <span class="text-xs text-gray-500">(Bank Branch)</span></label>
+            <input type="text" name="gst_number" id="gstNumberInput" value="{{ old('gst_number') }}"
+                   placeholder="e.g. 19AABCS1429B1ZB"
+                   class="w-full px-4 py-2 border rounded-lg uppercase focus:ring focus:ring-blue-300">
+        </div>
+
         <div class="flex items-center">
-            <input type="checkbox" name="can_login" value="1" class="w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring focus:ring-blue-300">
+            <input type="checkbox" name="can_login" value="1" class="w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring focus:ring-blue-300" {{ old('can_login') ? 'checked' : '' }}>
             <label class="ml-2 text-sm text-gray-700">Allow Login</label>
         </div>
 
@@ -51,4 +61,27 @@
         </div>
     </form>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const rolesSelect = document.getElementById('rolesSelect');
+    const gstWrapper = document.getElementById('gstNumberWrapper');
+    const gstInput = document.getElementById('gstNumberInput');
+
+    function toggleGstField() {
+        const hasBankBranch = Array.from(rolesSelect.selectedOptions).some(
+            opt => opt.getAttribute('data-role-name') === 'Bank Branch'
+        );
+        gstWrapper.style.display = hasBankBranch ? '' : 'none';
+        if (!hasBankBranch) {
+            gstInput.disabled = true;
+        } else {
+            gstInput.disabled = false;
+        }
+    }
+
+    rolesSelect.addEventListener('change', toggleGstField);
+    toggleGstField();
+});
+</script>
 @endsection

@@ -729,10 +729,11 @@
                         <label class="form-label">Valuer</label>
                         <select class="form-control form-control-sm" name="valuer">
                             <option value="">All Valuers</option>
-                            <option value="a" {{ request('valuer') == 'a' ? 'selected' : '' }}>A</option>
-                            <option value="b" {{ request('valuer') == 'b' ? 'selected' : '' }}>B</option>
-                            <option value="c" {{ request('valuer') == 'c' ? 'selected' : '' }}>C</option>
-                            <option value="d" {{ request('valuer') == 'd' ? 'selected' : '' }}>D</option>
+                            @foreach(($valuers ?? \App\Models\Valuer::orderBy('code')->get()) as $v)
+                                <option value="{{ $v->code }}" {{ request('valuer') == $v->code ? 'selected' : '' }}>
+                                    {{ strtoupper($v->code) }} - {{ $v->name }}
+                                </option>
+                            @endforeach
                         </select>
                     </div>
 

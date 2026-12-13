@@ -211,10 +211,11 @@
                             <label for="valuer">Valuer</label>
                             <select class="form-control" id="valuer" name="valuer">
                                 <option value="">Select Valuer</option>
-                                <option value="a" {{ old('valuer') == 'a' ? 'selected' : '' }}>A</option>
-                                <option value="b" {{ old('valuer') == 'b' ? 'selected' : '' }}>B</option>
-                                <option value="c" {{ old('valuer') == 'c' ? 'selected' : '' }}>C</option>
-                                <option value="d" {{ old('valuer') == 'd' ? 'selected' : '' }}>D</option>
+                                @foreach($valuers as $v)
+                                    <option value="{{ $v->code }}" {{ old('valuer') == $v->code ? 'selected' : '' }}>
+                                        {{ strtoupper($v->code) }} - {{ $v->name }}
+                                    </option>
+                                @endforeach
                             </select>
                         </div>
                     </div>

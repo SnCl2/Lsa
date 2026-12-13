@@ -92,8 +92,9 @@
             ])() !!}
 
             {!! $navGroup('Administration', [
-                ['route' => 'roles.index', 'label' => 'Manage Roles', 'icon' => 'fa-user-shield', 'match' => 'roles.*', 'color' => 'text-rose-300'],
-                ['route' => 'users.index', 'label' => 'Manage Users', 'icon' => 'fa-users-cog',   'match' => 'users.*', 'color' => 'text-violet-300'],
+                ['route' => 'roles.index',   'label' => 'Manage Roles',    'icon' => 'fa-user-shield',   'match' => 'roles.*',   'color' => 'text-rose-300'],
+                ['route' => 'users.index',   'label' => 'Manage Users',    'icon' => 'fa-users-cog',     'match' => 'users.*',   'color' => 'text-violet-300'],
+                ['route' => 'valuers.index', 'label' => 'Valuer Settings', 'icon' => 'fa-building-user', 'match' => 'valuers.*', 'color' => 'text-amber-300'],
             ])() !!}
         @endif
 

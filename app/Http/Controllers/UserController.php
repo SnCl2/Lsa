@@ -63,13 +63,20 @@ class UserController extends Controller
             'password' => 'required|string|min:6',
             'roles' => 'required|array',
             'roles.*' => 'exists:roles,id',
+            'gst_number' => 'nullable|string|max:30',
             'can_login' => 'nullable|boolean',
         ]);
 
-        DB::transaction(function () use ($request) {
+        $isBankBranch = Role::whereIn('id', $request->roles)->where('name', 'Bank Branch')->exists();
+        $gstNumber = $isBankBranch && $request->filled('gst_number')
+            ? strtoupper(trim($request->input('gst_number')))
+            : null;
+
+        DB::transaction(function () use ($request, $gstNumber) {
             $user = User::create([
                 'name' => $request->name,
                 'email' => $request->email,
+                'gst_number' => $gstNumber,
                 'password' => Hash::make($request->password),
             ]);
 
@@ -102,13 +109,20 @@ class UserController extends Controller
             'password' => 'nullable|string|min:6',
             'roles' => 'required|array',
             'roles.*' => 'exists:roles,id',
+            'gst_number' => 'nullable|string|max:30',
             'can_login' => 'nullable|boolean',
         ]);
 
-        DB::transaction(function () use ($request, $user) {
+        $isBankBranch = Role::whereIn('id', $request->roles)->where('name', 'Bank Branch')->exists();
+        $gstNumber = $isBankBranch && $request->filled('gst_number')
+            ? strtoupper(trim($request->input('gst_number')))
+            : null;
+
+        DB::transaction(function () use ($request, $user, $gstNumber) {
             $user->update([
                 'name' => $request->name,
                 'email' => $request->email,
+                'gst_number' => $gstNumber,
             ]);
 
             // Update password only if provided

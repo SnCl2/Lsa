@@ -10,6 +10,7 @@ use App\Models\LoanType;
 use App\Models\ProjectName;
 use App\Models\BankName;
 use App\Models\Source;
+use App\Models\Valuer;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
@@ -222,8 +223,9 @@ class WorkController extends Controller
         $bankNames = BankName::orderBy('name')->pluck('name');
         $projectNames = ProjectName::orderBy('name')->pluck('name');
         $sources = Source::orderBy('name')->pluck('name');
+        $valuers = Valuer::orderBy('code')->get();
     
-        return view('works.index', compact('works', 'usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount', 'holdCount', 'bankNames', 'projectNames', 'sources'));
+        return view('works.index', compact('works', 'usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount', 'holdCount', 'bankNames', 'projectNames', 'sources', 'valuers'));
     }
 
     private function downloadCsvResponse($works, $filename = 'works_export.csv')
@@ -342,8 +344,9 @@ class WorkController extends Controller
 
         // Count works pending printing
         $pendingPrintCount = Work::where($column, $userId)->whereNotNull('checking_ended_at')->where('is_printed', 0)->count();
+        $valuers = Valuer::orderBy('code')->get();
 
-        return view('works.index', compact('works','usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount'));
+        return view('works.index', compact('works','usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount', 'valuers'));
     }
 
     public function myWorks(Request $request)
@@ -398,8 +401,9 @@ class WorkController extends Controller
         $projectNames = ProjectName::orderBy('name')->get();
         $bankNames = BankName::orderBy('name')->get();
         $sources = Source::orderBy('name')->get();
+        $valuers = Valuer::where('is_active', true)->orderBy('code')->get();
 
-        return view('works.create', compact('usersByRole', 'inChargeUsers', 'loanTypes', 'projectNames', 'bankNames', 'sources'));
+        return view('works.create', compact('usersByRole', 'inChargeUsers', 'loanTypes', 'projectNames', 'bankNames', 'sources', 'valuers'));
     }
 
     public function store(Request $request)
@@ -429,7 +433,7 @@ class WorkController extends Controller
                 'loan_type' => 'nullable|string|max:255',
                 'pdf_1' => 'nullable|file|mimes:pdf|max:5120', // 5MB limit (was max:204800000000000000000000, effectively unlimited)
                 'work_type' => ['nullable', Rule::in(['Valuation', 'Fair Rent Valuation', 'Estimate', 'Completion Certificate', 'Vetting'])],
-                'valuer' => ['nullable', Rule::in(['a', 'b', 'c', 'd'])],
+                'valuer' => ['nullable', Rule::exists('valuers', 'code')],
                 // Hold/Canceled moved to result; keep status limited
                 'status' => ['nullable', Rule::in(['New File', 'Surveying', 'Reporting', 'Checking', 'Printing', 'Completed'])],
                 'is_hold' => 'nullable|boolean',
@@ -556,7 +560,12 @@ class WorkController extends Controller
         $sources = Source::orderBy('name')->get();
 
         $work = Work::findOrFail($id);
-        return view('works.edit', compact('work', 'usersByRole', 'loanTypes', 'projectNames', 'bankNames', 'sources'));
+        $valuers = Valuer::where('is_active', true)
+            ->when($work->valuer, fn($q) => $q->orWhere('code', $work->valuer))
+            ->orderBy('code')
+            ->get();
+
+        return view('works.edit', compact('work', 'usersByRole', 'loanTypes', 'projectNames', 'bankNames', 'sources', 'valuers'));
     }
 
 
@@ -592,7 +601,7 @@ class WorkController extends Controller
                 'loan_type' => 'nullable|string|max:255',
                 'pdf_1' => 'nullable|file|mimes:pdf|max:5120', // 5MB limit (was max:204800000000000000000000, effectively unlimited)
                 'work_type' => ['nullable', Rule::in(['Valuation', 'Fair Rent Valuation', 'Estimate', 'Completion Certificate', 'Vetting'])],
-                'valuer' => ['nullable', Rule::in(['a', 'b', 'c', 'd'])],
+                'valuer' => ['nullable', Rule::exists('valuers', 'code')],
                 'status' => ['nullable', Rule::in(['New File', 'Surveying', 'Reporting', 'Checking', 'Printing', 'Completed'])],
                 'is_hold' => 'nullable|boolean',
                 'payment_status' => ['nullable', Rule::in(['Payment Due', 'Paid'])],
@@ -696,8 +705,9 @@ class WorkController extends Controller
             
             $usersByRole = $this->getUsersByRole();
             $statusCounts = $this->getStatusCounts();
+            $valuers = Valuer::orderBy('code')->get();
 
-            return view('works.index', compact('works','usersByRole', 'statusCounts'));
+            return view('works.index', compact('works','usersByRole', 'statusCounts', 'valuers'));
         }
 
     // public function get_work_by_status(Request $request)
@@ -1787,8 +1797,9 @@ class WorkController extends Controller
             })->count();
 
         $pageTitle = $isSuperOrKkda ? 'All Hold Works' : 'My Assigned Hold Works';
+        $valuers = Valuer::orderBy('code')->get();
 
-        return view('works.index', compact('works', 'usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount', 'holdCount', 'pageTitle'));
+        return view('works.index', compact('works', 'usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount', 'holdCount', 'pageTitle', 'valuers'));
     }
 
     private function autoAssignRole($work, $roleName, $status, $assigneeColumn)

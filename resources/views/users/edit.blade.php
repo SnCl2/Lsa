@@ -54,13 +54,23 @@
 
         <div>
             <label class="block text-gray-700 font-medium mb-1">Roles</label>
-            <select name="roles[]" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500" multiple required>
+            <select name="roles[]" id="rolesSelect" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500" multiple required>
                 @foreach($roles as $role)
-                    <option value="{{ $role->id }}" @if($user->roles->contains($role)) selected @endif>
+                    <option value="{{ $role->id }}" data-role-name="{{ $role->name }}" @if($user->roles->contains($role)) selected @endif>
                         {{ $role->name }}
                     </option>
                 @endforeach
             </select>
+        </div>
+
+        @php
+            $hasBankBranch = $user->roles->contains('name', 'Bank Branch');
+        @endphp
+        <div id="gstNumberWrapper" style="{{ $hasBankBranch ? '' : 'display: none;' }}">
+            <label class="block text-gray-700 font-medium mb-1">GST Number <span class="text-xs text-gray-500">(Bank Branch)</span></label>
+            <input type="text" name="gst_number" id="gstNumberInput" value="{{ old('gst_number', $user->gst_number) }}"
+                   placeholder="e.g. 19AABCS1429B1ZB"
+                   class="w-full px-4 py-2 border border-gray-300 rounded-md uppercase focus:ring-2 focus:ring-blue-500">
         </div>
 
         <div class="flex items-center">
@@ -139,6 +149,22 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    const rolesSelect = document.getElementById('rolesSelect');
+    const gstWrapper = document.getElementById('gstNumberWrapper');
+    const gstInput = document.getElementById('gstNumberInput');
+
+    if (rolesSelect && gstWrapper && gstInput) {
+        function toggleGstField() {
+            const hasBankBranch = Array.from(rolesSelect.selectedOptions).some(
+                opt => opt.getAttribute('data-role-name') === 'Bank Branch'
+            );
+            gstWrapper.style.display = hasBankBranch ? '' : 'none';
+            gstInput.disabled = !hasBankBranch;
+        }
+        rolesSelect.addEventListener('change', toggleGstField);
+        toggleGstField();
+    }
+
     const newPassword = document.getElementById('new_password');
     const confirmPassword = document.getElementById('confirm_password');
     const form = document.getElementById('password-reset-form');
