@@ -43,7 +43,7 @@ class DailyReportTest extends TestCase
             'created_at' => $now,
             'created_by' => $admin->id,
             'status' => 'Reporting',
-            'delivery_status' => 'Pending',
+            'delivery_status' => 'Delivery Due',
         ]);
 
         // 2. Surveyed (Inspection created today)
@@ -256,8 +256,12 @@ class DailyReportTest extends TestCase
         ]);
 
         // Work in previous month
+        // Pin assignment_date to the prev-month date: WorkFactory defaults it to
+        // now(), which would leak this work into this_month's filter via the
+        // controller's orWhereBetween('assignment_date', ...) condition.
         $workPrevMonth = Work::factory()->create([
             'created_at' => $prevMonthDate,
+            'assignment_date' => $prevMonthDate,
             'created_by' => $admin->id,
             'status' => 'New File',
         ]);

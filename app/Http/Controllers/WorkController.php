@@ -13,6 +13,7 @@ use App\Models\Source;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Cache;
 
 
 
@@ -28,24 +29,39 @@ class WorkController extends Controller
     private function getUsersByRole()
     {
         $roles = [
-            'Super Admin', 
-            'KKDA Admin', 
-            'In-Charge', 
-            'Surveyor', 
-            'Reporter', 
-            'Checker', 
-            'Delivery Person', 
+            'Super Admin',
+            'KKDA Admin',
+            'In-Charge',
+            'Surveyor',
+            'Reporter',
+            'Checker',
+            'Delivery Person',
             'Bank Branch',
             'Accountant'
         ];
 
+        // Two queries instead of one per role: one fetch of users who hold any
+        // of these roles plus their role pivots, then a PHP-side grouping.
+        $users = User::query()
+            ->select('id', 'name')
+            ->whereHas('roles', function ($q) use ($roles) {
+                $q->whereIn('name', $roles);
+            })
+            ->with(['roles' => function ($q) use ($roles) {
+                $q->whereIn('name', $roles);
+            }])
+            ->get();
+
         $usersByRole = [];
+        foreach ($users as $user) {
+            foreach ($user->roles as $role) {
+                $usersByRole[$role->name][$user->id] = $user->name;
+            }
+        }
+
+        // Ensure every requested role key exists (empty arrays, not missing keys).
         foreach ($roles as $role) {
-            $usersByRole[$role] = User::select('id', 'name')
-                ->whereHas('roles', function ($query) use ($role) {
-                    $query->where('name', $role);
-                })
-                ->pluck('name', 'id');
+            $usersByRole[$role] ??= [];
         }
 
         return $usersByRole;
@@ -278,256 +294,92 @@ class WorkController extends Controller
         // Apply Filters
         $query = $this->applyFilters($query, $request);
     
-        $works = $query->get();
+        // cursor() streams row-by-row into the response instead of loading the
+        // whole export (with all its eager relations) into memory first.
+        $works = $query->cursor();
 
         return $this->downloadCsvResponse($works, 'works_export.csv');
     }
 
 
+    /**
+     * Finding 17: the six role-specific "my works" list methods are identical
+     * except for which column identifies the current user.  This shared body
+     * does the work; each public method just passes the right column.
+     */
+    private function renderWorkList(Request $request, string $column)
+    {
+        $userId = auth()->id(); // Get the currently logged-in user ID
+
+        $query = Work::where($column, $userId)
+            ->with([
+                'creator',
+                'surveyor',
+                'reporter',
+                'checker',
+                'deliveryPerson',
+                'bankBranch',
+                'relatives',
+                'inspection',
+                'report',
+            ])->orderBy('created_at', 'desc');
+
+        // Apply filters
+        $query = $this->applyFilters($query, $request);
+
+        $works = $query->paginate(10)->withQueryString();
+
+        $usersByRole = $this->getUsersByRole();
+        $statusCounts = $this->getStatusCounts();
+
+        // Get result counts for navigation buttons
+        $resultCounts = Work::selectRaw('result, COUNT(*) as count')
+            ->where($column, $userId)
+            ->whereNotNull('result')
+            ->groupBy('result')
+            ->pluck('count', 'result')
+            ->toArray();
+
+        // Count works pending printing
+        $pendingPrintCount = Work::where($column, $userId)->whereNotNull('checking_ended_at')->where('is_printed', 0)->count();
+
+        return view('works.index', compact('works','usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount'));
+    }
+
     public function myWorks(Request $request)
-{
-    $userId = auth()->id(); // Get the currently logged-in user ID
+    {
+        return $this->renderWorkList($request, 'created_by');
+    }
 
-    $query = Work::where('created_by', $userId)
-        ->with([
-            'creator', 
-            'surveyor', 
-            'reporter', 
-            'checker', 
-            'deliveryPerson', 
-            'bankBranch', 
-            'relatives',
-            'inspection',
-            'report',
-        ])->orderBy('created_at', 'desc');
-    
-    // Apply filters
-    $query = $this->applyFilters($query, $request);
-    
-    $works = $query->paginate(10)->withQueryString();
-    
-    $usersByRole = $this->getUsersByRole();
-    $statusCounts = $this->getStatusCounts();
-    
-    // Get result counts for navigation buttons
-    $resultCounts = Work::selectRaw('result, COUNT(*) as count')
-        ->where('created_by', $userId)
-        ->whereNotNull('result')
-        ->groupBy('result')
-        ->pluck('count', 'result')
-        ->toArray();
+    public function worksAsSurveyor(Request $request)
+    {
+        return $this->renderWorkList($request, 'assignee_surveyor');
+    }
 
-    // Count works pending printing
-    $pendingPrintCount = Work::where('created_by', $userId)->whereNotNull('checking_ended_at')->where('is_printed', 0)->count();
-        
-    return view('works.index', compact('works','usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount'));
-}
+    public function worksAsChecking(Request $request)
+    {
+        return $this->renderWorkList($request, 'assignee_checker');
+    }
 
-public function worksAsSurveyor(Request $request)
-{
-    $userId = auth()->id(); // Get the currently logged-in user ID
+    public function worksAsDelivery(Request $request)
+    {
+        return $this->renderWorkList($request, 'assignee_delivery');
+    }
 
-    $query = Work::where('assignee_surveyor', $userId)
-        ->with([
-            'creator', 
-            'surveyor', 
-            'reporter', 
-            'checker', 
-            'deliveryPerson', 
-            'bankBranch', 
-            'relatives',
-            'inspection',
-            'report',
-        ])->orderBy('created_at', 'desc');
-    
-    // Apply filters
-    $query = $this->applyFilters($query, $request);
-    
-    $works = $query->paginate(10)->withQueryString();
-    
-    $usersByRole = $this->getUsersByRole();
-    $statusCounts = $this->getStatusCounts();
-    
-    // Get result counts for navigation buttons
-    $resultCounts = Work::selectRaw('result, COUNT(*) as count')
-        ->where('assignee_surveyor', $userId)
-        ->whereNotNull('result')
-        ->groupBy('result')
-        ->pluck('count', 'result')
-        ->toArray();
+    public function worksForReporter(Request $request)
+    {
+        return $this->renderWorkList($request, 'assignee_reporter');
+    }
 
-    // Count works pending printing
-    $pendingPrintCount = Work::where('assignee_surveyor', $userId)->whereNotNull('checking_ended_at')->where('is_printed', 0)->count();
-
-    return view('works.index', compact('works','usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount'));
-}
-
-public function worksAsChecking(Request $request)
-{
-    $userId = auth()->id(); // Get the currently logged-in user ID
-
-    $query = Work::where('assignee_checker', $userId)
-        ->with([
-            'creator', 
-            'surveyor', 
-            'reporter', 
-            'checker', 
-            'deliveryPerson', 
-            'bankBranch', 
-            'relatives',
-            'inspection',
-            'report',
-        ])->orderBy('created_at', 'desc');
-    
-    // Apply filters
-    $query = $this->applyFilters($query, $request);
-    
-    $works = $query->paginate(10)->withQueryString();
-
-    $usersByRole = $this->getUsersByRole();
-    $statusCounts = $this->getStatusCounts();
-    
-    // Get result counts for navigation buttons
-    $resultCounts = Work::selectRaw('result, COUNT(*) as count')
-        ->where('assignee_checker', $userId)
-        ->whereNotNull('result')
-        ->groupBy('result')
-        ->pluck('count', 'result')
-        ->toArray();
-
-    // Count works pending printing
-    $pendingPrintCount = Work::where('assignee_checker', $userId)->whereNotNull('checking_ended_at')->where('is_printed', 0)->count();
-
-    return view('works.index', compact('works','usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount'));
-}
-
-public function worksAsDelivery(Request $request)
-{
-    $userId = auth()->id(); // Get the currently logged-in user ID
-
-    $query = Work::where('assignee_delivery', $userId)
-        ->with([
-            'creator', 
-            'surveyor', 
-            'reporter', 
-            'checker', 
-            'deliveryPerson', 
-            'bankBranch', 
-            'relatives',
-            'inspection',
-            'report',
-        ])->orderBy('created_at', 'desc');
-    
-    // Apply filters
-    $query = $this->applyFilters($query, $request);
-    
-    $works = $query->paginate(10)->withQueryString();
-
-    $usersByRole = $this->getUsersByRole();
-    $statusCounts = $this->getStatusCounts();
-    
-    // Get result counts for navigation buttons
-    $resultCounts = Work::selectRaw('result, COUNT(*) as count')
-        ->where('assignee_delivery', $userId)
-        ->whereNotNull('result')
-        ->groupBy('result')
-        ->pluck('count', 'result')
-        ->toArray();
-
-    // Count works pending printing
-    $pendingPrintCount = Work::where('assignee_delivery', $userId)->whereNotNull('checking_ended_at')->where('is_printed', 0)->count();
-
-    return view('works.index', compact('works','usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount'));
-}
-
-public function worksForReporter(Request $request)
-{
-    $userId = auth()->id(); // Get the logged-in user ID
-
-    $query = Work::where('assignee_reporter', $userId)
-        ->with([
-            'creator', 
-            'surveyor', 
-            'reporter', 
-            'checker', 
-            'deliveryPerson', 
-            'bankBranch', 
-            'relatives',
-            'inspection',
-            'report',
-        ])->orderBy('created_at', 'desc');
-    
-    // Apply filters
-    $query = $this->applyFilters($query, $request);
-
-    $works = $query->paginate(10)->withQueryString();
-
-    $usersByRole = $this->getUsersByRole();
-    $statusCounts = $this->getStatusCounts();
-    
-    // Get result counts for navigation buttons
-    $resultCounts = Work::selectRaw('result, COUNT(*) as count')
-        ->where('assignee_reporter', $userId)
-        ->whereNotNull('result')
-        ->groupBy('result')
-        ->pluck('count', 'result')
-        ->toArray();
-
-    // Count works pending printing
-    $pendingPrintCount = Work::where('assignee_reporter', $userId)->whereNotNull('checking_ended_at')->where('is_printed', 0)->count();
-
-    return view('works.index', compact('works','usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount'));
-}
-public function worksForBankBranch(Request $request)
-{
-    $userId = auth()->id(); // Get the logged-in user ID
-
-    $query = Work::where('bank_branch', $userId)
-        ->with([
-            'creator', 
-            'surveyor', 
-            'reporter', 
-            'checker', 
-            'deliveryPerson', 
-            'bankBranch', 
-            'relatives',
-            'inspection',
-            'report',
-        ])->orderBy('created_at', 'desc');
-    
-    // Apply filters
-    $query = $this->applyFilters($query, $request);
-    
-    $works = $query->paginate(10)->withQueryString();
-
-    $usersByRole = $this->getUsersByRole();
-    $statusCounts = $this->getStatusCounts();
-    
-    // Get result counts for navigation buttons
-    $resultCounts = Work::selectRaw('result, COUNT(*) as count')
-        ->where('bank_branch', $userId)
-        ->whereNotNull('result')
-        ->groupBy('result')
-        ->pluck('count', 'result')
-        ->toArray();
-
-    // Count works pending printing
-    $pendingPrintCount = Work::where('bank_branch', $userId)->whereNotNull('checking_ended_at')->where('is_printed', 0)->count();
-
-    return view('works.index', compact('works','usersByRole', 'statusCounts', 'resultCounts', 'pendingPrintCount'));
-}
+    public function worksForBankBranch(Request $request)
+    {
+        return $this->renderWorkList($request, 'bank_branch');
+    }
 
 
     public function create()
     {
-        $roles = ['Super Admin', 'KKDA Admin', 'In-Charge', 'Surveyor', 'Reporter', 'Checker', 'Delivery Person', 'Bank Branch'];
-        $usersByRole = [];
-
-        foreach ($roles as $role) {
-            $usersByRole[$role] = User::select('id', 'name')->whereHas('roles', function ($query) use ($role) {
-                $query->where('name', $role);
-            })->pluck('name', 'id');
-        }
+        $usersByRole = $this->getUsersByRole();
 
         // For In-Charge, exclude any user who has KKDA Admin role
         $inChargeUsers = User::select('id', 'name')
@@ -565,7 +417,7 @@ public function worksForBankBranch(Request $request)
                 'assignment_date' => 'nullable|date',
                 'rmls_number' => 'nullable|string|max:255',
                 'name_of_applicant' => 'required|string|max:255',
-                'number_of_applicants' => 'required|string|max:255',
+                'number_of_applicants' => 'required|numeric|min:1', // shared rule (was required|string on create / nullable|numeric on edit)
                 'bank_name' => 'nullable|string|max:255',
                 'bank_branch' => 'nullable|integer|exists:users,id',
                 'source' => 'nullable|string|max:255',
@@ -575,7 +427,7 @@ public function worksForBankBranch(Request $request)
                 'project_name' => 'nullable|string|max:255',
                 'loan_amount_requested' => 'nullable|string|max:255',
                 'loan_type' => 'nullable|string|max:255',
-                'pdf_1' => 'nullable|file|mimes:pdf|max:204800000000000000000000',
+                'pdf_1' => 'nullable|file|mimes:pdf|max:5120', // 5MB limit (was max:204800000000000000000000, effectively unlimited)
                 'work_type' => ['nullable', Rule::in(['Valuation', 'Fair Rent Valuation', 'Estimate', 'Completion Certificate', 'Vetting'])],
                 'valuer' => ['nullable', Rule::in(['a', 'b', 'c', 'd'])],
                 // Hold/Canceled moved to result; keep status limited
@@ -696,14 +548,7 @@ public function worksForBankBranch(Request $request)
 
     public function edit($id)
     {
-        $roles = ['Super Admin', 'KKDA Admin', 'In-Charge', 'Surveyor', 'Reporter', 'Checker', 'Delivery Person', 'Bank Branch'];
-        $usersByRole = [];
-
-        foreach ($roles as $role) {
-            $usersByRole[$role] = User::select('id', 'name')->whereHas('roles', function ($query) use ($role) {
-                $query->where('name', $role);
-            })->pluck('name', 'id');
-        }
+        $usersByRole = $this->getUsersByRole();
 
         $loanTypes = LoanType::orderBy('name')->get();
         $projectNames = ProjectName::orderBy('name')->get();
@@ -735,7 +580,7 @@ public function worksForBankBranch(Request $request)
                 'assignment_date' => 'nullable|date',
                 'rmls_number' => 'nullable|string|max:255',
                 'name_of_applicant' => 'required|string|max:255',
-                'number_of_applicants' => 'nullable|numeric',
+                'number_of_applicants' => 'required|numeric|min:1', // shared rule (was required|string on create / nullable|numeric on edit)
                 'bank_name' => 'nullable|string|max:255',
                 'bank_branch' => 'nullable|integer|exists:users,id',
                 'source' => 'nullable|string|max:255',
@@ -745,7 +590,7 @@ public function worksForBankBranch(Request $request)
                 'project_name' => 'nullable|string|max:255',
                 'loan_amount_requested' => 'nullable|string|max:255',
                 'loan_type' => 'nullable|string|max:255',
-                'pdf_1' => 'nullable|file|mimes:pdf|max:204800000000000000000000', // 5MB Limit
+                'pdf_1' => 'nullable|file|mimes:pdf|max:5120', // 5MB limit (was max:204800000000000000000000, effectively unlimited)
                 'work_type' => ['nullable', Rule::in(['Valuation', 'Fair Rent Valuation', 'Estimate', 'Completion Certificate', 'Vetting'])],
                 'valuer' => ['nullable', Rule::in(['a', 'b', 'c', 'd'])],
                 'status' => ['nullable', Rule::in(['New File', 'Surveying', 'Reporting', 'Checking', 'Printing', 'Completed'])],
@@ -807,13 +652,6 @@ public function worksForBankBranch(Request $request)
                 $validatedData['work_type'] = $work->work_type ?? 'Valuation';
             }
 
-            if (($validatedData['status'] ?? null) === 'Completed') {
-                // $guardMessage = $this->completionGuardMessage($work);
-                // if ($guardMessage) {
-                //     return back()->withInput()->withErrors(['status' => $guardMessage]);
-                // }
-            }
-    
             // Handle PDF Upload
             if ($request->hasFile('pdf_1')) {
                 $filePath = $request->file('pdf_1')->store('pdfs', 'public');
@@ -985,7 +823,9 @@ public function worksForBankBranch(Request $request)
             $query->where('created_at', '<', $tenDaysAgo);
         }
 
-        $works = $query->orderBy('created_at', 'desc')->get();
+        // cursor() streams the rows into the CSV instead of loading the whole
+        // export into memory first.
+        $works = $query->orderBy('created_at', 'desc')->cursor();
 
         return $this->downloadCsvResponse($works, 'incomplete_works_export.csv');
     }
@@ -1002,14 +842,9 @@ public function worksForBankBranch(Request $request)
         $roles = ['Surveyor', 'Reporter', 'Checker', 'In-Charge', 'Delivery Person', 'Bank Branch'];
         $availableStatuses = ['New File', 'Surveying', 'Reporting', 'Checking', 'Printing'];
 
-        $usersByRole = [];
-        foreach ($roles as $r) {
-            $usersByRole[$r] = User::select('id', 'name')
-                ->whereHas('roles', fn($q) => $q->where('name', $r))
-                ->orderBy('name')
-                ->get();
-        }
-
+        // One user fetch (was 6 per-role queries + 1 whereIn query). The view
+        // renders $usersByRole through @json and calls .map() on each role in
+        // JS, so each role maps to a plain array of {id, name} objects.
         $allUsers = User::whereHas('roles', function($q) use ($roles) {
             $q->whereIn('name', $roles);
         })->with('roles')->orderBy('name')->get();
@@ -1020,6 +855,14 @@ public function worksForBankBranch(Request $request)
                 'name' => $u->name,
                 'roles' => $u->roles->pluck('name')->toArray(),
                 'roles_text' => $u->roles->pluck('name')->implode(', '),
+            ];
+        });
+
+        $usersByRole = collect($roles)->mapWithKeys(function ($r) use ($allUsers) {
+            return [$r => $allUsers
+                ->filter(fn($u) => $u->roles->contains('name', $r))
+                ->map(fn($u) => ['id' => $u->id, 'name' => $u->name])
+                ->values()
             ];
         });
 
@@ -1329,40 +1172,21 @@ public function worksForBankBranch(Request $request)
             $query->orderBy('created_at', 'asc');
         }
 
-        $works = $query->get();
+        // cursor() streams the rows into the CSV instead of loading the whole
+        // export into memory first.
+        $works = $query->cursor();
 
         return $this->downloadCsvResponse($works, 'user_incomplete_works_export.csv');
     }
 
-    public function uploadFinalReports(Request $request, $id)
-    {
-        $request->validate([
-            'final_report_pdf' => 'nullable|mimes:pdf|max:51200', // Allow only PDFs, max size 2MB
-            'final_report_word' => 'nullable|mimes:doc,docx|max:51200', // Allow only Word docs, max size 2MB
-        ]);
-    
-        $work = Work::findOrFail($id);
-    
-        if ($request->hasFile('final_report_pdf')) {
-            $pdfPath = $request->file('final_report_pdf')->store('final_reports/pdf', 'public');
-            $work->final_report_pdf = $pdfPath;
-        }
-    
-        if ($request->hasFile('final_report_word')) {
-            $wordPath = $request->file('final_report_word')->store('final_reports/word', 'public');
-            $work->final_report_word = $wordPath;
-        }
-    
-        $work->save();
-    
-        return redirect()->back()->with('success', 'Final reports uploaded successfully.');
-    }
-    
     public function documentUpload(Request $request, $id)
     {
         try {
             $user = auth()->user();
-            if ($user->roles->contains('name', 'Bank Branch') && $user->roles->count() === 1) {
+            // One Bank Branch rule for every work action, matching the four
+            // toggle endpoints above: any user holding the Bank Branch role is
+            // blocked, even when they hold other roles at the same time.
+            if ($this->isBankBranchBlock()) {
                 return back()->withInput()->withErrors(['error' => 'You do not have permission to upload reports.']);
             }
 
@@ -1388,11 +1212,12 @@ public function worksForBankBranch(Request $request)
             }
     
             // Role-based status update
-            $userRole = auth()->user()->role->name ?? null;
-    
-            if ($userRole === 'Reporter') {
+            // NOTE: User has no singular `role` relation; check the many-to-many `roles` instead.
+            $userRoleNames = $user->roles->pluck('name');
+
+            if ($userRoleNames->contains('Reporter')) {
                 $validatedData['status'] = 'Checking';
-            } elseif ($userRole === 'Checker') {
+            } elseif ($userRoleNames->contains('Checker')) {
                 $validatedData['status'] = 'On Delivery';
             }
     
@@ -1405,43 +1230,69 @@ public function worksForBankBranch(Request $request)
         }
     }
 
+    /**
+     * Parse storage/app/public/pin_codes.json once into a
+     * pincode => [office names] index and keep it in the cache. The key is
+     * derived from the file's mtime+size, so a replaced file re-warms itself
+     * automatically; a TTL is a backstop. The JSON is re-read and re-parsed
+     * per request only when the file actually changes.
+     *
+     * @return array<int, string[]>
+     */
+    private function pinCodeIndex(): array
+    {
+        $jsonPath = storage_path('app/public/pin_codes.json');
+        if (!file_exists($jsonPath)) {
+            return [];
+        }
+
+        $signature = filemtime($jsonPath) . ':' . filesize($jsonPath);
+        $cacheKey = 'pin_codes_index:' . md5($signature);
+
+        return Cache::remember($cacheKey, now()->addHour(), function () use ($jsonPath) {
+            $content = file_get_contents($jsonPath);
+            $index = [];
+            foreach (explode("\n", $content) as $line) {
+                $line = trim($line);
+                if ($line === '') {
+                    continue;
+                }
+                $data = json_decode($line, true);
+                if ($data && isset($data['PINCODE'])) {
+                    $index[(float) $data['PINCODE']][] = $data['OFFICE NAME'];
+                }
+            }
+            return $index;
+        });
+    }
+
     public function getPostOfficeByPincode($pincode)
     {
         try {
             // Load the JSON file
             $jsonPath = storage_path('app/public/pin_codes.json');
-            
+
             if (!file_exists($jsonPath)) {
                 return response()->json(['error' => 'Pincode data not found'], 404);
             }
-            
-            $jsonContent = file_get_contents($jsonPath);
-            $lines = explode("\n", $jsonContent);
-            
-            $postOffices = [];
-            
-            foreach ($lines as $line) {
-                $line = trim($line);
-                if (empty($line)) continue;
-                
-                $data = json_decode($line, true);
-                if ($data && isset($data['PINCODE']) && $data['PINCODE'] == (float)$pincode) {
-                    $postOffices[] = $data['OFFICE NAME'];
-                }
-            }
-            
+
+            // Look up in the parsed+cached index instead of re-reading and
+            // re-parsing the whole JSON on every request. Matching, uniqueness
+            // and the response shape are unchanged.
+            $postOffices = $this->pinCodeIndex()[(float) $pincode] ?? [];
+
             if (empty($postOffices)) {
                 return response()->json(['error' => 'No post office found for this pincode'], 404);
             }
-            
+
             // Remove duplicates and return unique post offices
             $uniquePostOffices = array_unique($postOffices);
-            
+
             return response()->json([
                 'success' => true,
                 'post_offices' => array_values($uniquePostOffices)
             ]);
-            
+
         } catch (\Exception $e) {
             return response()->json(['error' => 'An error occurred while fetching post office data'], 500);
         }
@@ -1493,13 +1344,6 @@ public function worksForBankBranch(Request $request)
             $validatedData = $request->validate([
                 'status' => ['required', Rule::in(['New File', 'Surveying', 'Reporting', 'Checking', 'Printing', 'Completed'])],
             ]);
-
-            if (($validatedData['status'] ?? null) === 'Completed') {
-                // $guardMessage = $this->completionGuardMessage($work);
-                // if ($guardMessage) {
-                //     return response()->json(['success' => false, 'message' => $guardMessage], 422);
-                // }
-            }
 
             $work->update($validatedData);
 
@@ -1566,13 +1410,6 @@ public function worksForBankBranch(Request $request)
                 ], 400);
             }
 
-            if ($nextStatus === 'Completed') {
-                // $guardMessage = $this->completionGuardMessage($work);
-                // if ($guardMessage) {
-                //     return response()->json(['success' => false, 'message' => $guardMessage], 422);
-                // }
-            }
-
             $work->update(['status' => $nextStatus]);
 
             if ($nextStatus === 'Reporting') {
@@ -1595,7 +1432,7 @@ public function worksForBankBranch(Request $request)
         }
     }
 
-    private function hasWorkPermission(Work $work): bool
+    public function hasWorkPermission(Work $work): bool
     {
         $user = auth()->user();
         if ($user->roles->contains('name', 'Super Admin') || $user->roles->contains('name', 'KKDA Admin')) {
@@ -1616,20 +1453,16 @@ public function worksForBankBranch(Request $request)
         return false;
     }
 
-    private function completionBlockedMessage(): string
-    {
-        return 'Please print this work and mark it as printed before setting status to Completed.';
-    }
-
     /**
-     * Returns an error message if work cannot be completed, otherwise null.
+     * Bank Branch users may not act on works (the toggle route group they sit
+     * in is open, so the controller must check). One rule for all four toggle
+     * endpoints: a user who HAS the Bank Branch role is blocked, even when
+     * they hold other roles at the same time. The "sole role" variant used to
+     * let a Bank Branch + Super Admin pair slip through; that is closed here.
      */
-    private function completionGuardMessage(Work $work): ?string
+    private function isBankBranchBlock(): bool
     {
-        if (!$work->is_printed) {
-            return $this->completionBlockedMessage();
-        }
-        return null;
+        return auth()->user()->roles->contains('name', 'Bank Branch');
     }
 
     public function startReporting(Work $work)
@@ -1697,10 +1530,6 @@ public function worksForBankBranch(Request $request)
         if (!$work->checking_started_at) {
             return response()->json(['success' => false, 'message' => 'Start Checking first.'], 400);
         }
-        // $guardMessage = $this->completionGuardMessage($work);
-        // if ($guardMessage) {
-        //     return response()->json(['success' => false, 'message' => $guardMessage], 422);
-        // }
         $work->update([
             'checking_ended_at' => now(),
             'status' => 'Printing',
@@ -1716,12 +1545,7 @@ public function worksForBankBranch(Request $request)
         if ($work->status !== 'Printing') {
             return response()->json(['success' => false, 'message' => 'Work must be in Printing status.'], 400);
         }
-        
-        // $guardMessage = $this->completionGuardMessage($work);
-        // if ($guardMessage) {
-        //     return response()->json(['success' => false, 'message' => $guardMessage], 422);
-        // }
-        
+
         $work->update([
             'status' => 'Completed',
         ]);
@@ -1731,10 +1555,8 @@ public function worksForBankBranch(Request $request)
     public function togglePrinted(Request $request, $id)
     {
         try {
-            $user = auth()->user();
-            
             // Check if user is Bank Branch - deny access
-            if ($user->roles->contains('name', 'Bank Branch')) {
+            if ($this->isBankBranchBlock()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'You do not have permission to update print status.'
@@ -1770,10 +1592,8 @@ public function worksForBankBranch(Request $request)
     public function toggleVdn(Request $request, $id)
     {
         try {
-            $user = auth()->user();
-            
             // Check if user is Bank Branch - deny access
-            if ($user->roles->contains('name', 'Bank Branch')) {
+            if ($this->isBankBranchBlock()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'You do not have permission to update VDN status.'
@@ -1804,8 +1624,7 @@ public function worksForBankBranch(Request $request)
     public function toggleResult(Request $request, Work $work)
     {
         try {
-            $user = auth()->user();
-            if ($user->roles->contains('name', 'Bank Branch') && $user->roles->count() === 1) {
+            if ($this->isBankBranchBlock()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'You do not have permission to update the result.'
@@ -1842,8 +1661,7 @@ public function worksForBankBranch(Request $request)
     public function toggleHold(Request $request, Work $work)
     {
         try {
-            $user = auth()->user();
-            if ($user->roles->contains('name', 'Bank Branch') && $user->roles->count() === 1) {
+            if ($this->isBankBranchBlock()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'You do not have permission to update hold status.'
@@ -2033,22 +1851,33 @@ public function worksForBankBranch(Request $request)
         $pendingPaymentCount = Work::where('payment_status', 'Pending')->count();
 
         // 3. Operational Efficiency
+        // reporting/checking_duration_minutes are computed accessors, so the
+        // average still runs in PHP; select only the timestamp columns they need
+        // instead of hydrating every work row for the whole table.
         $avgReporting = Work::whereNotNull('reporting_started_at')
                             ->whereNotNull('reporting_ended_at')
+                            ->select('reporting_started_at', 'reporting_ended_at')
                             ->get()
                             ->avg('reporting_duration_minutes') ?? 0;
-                            
+
         $avgChecking = Work::whereNotNull('checking_started_at')
                            ->whereNotNull('checking_ended_at')
+                           ->select('checking_started_at', 'checking_ended_at')
                            ->get()
                            ->avg('checking_duration_minutes') ?? 0;
                            
         $avgTurnaroundHours = round(($avgReporting + $avgChecking) / 60, 1);
 
         // 4. Pending Deliverables
-        $pendingDeliverables = Work::where('delivery_status', 'Pending')
-                                   ->orWhere('is_printed', false)
-                                   ->count();
+        // A deliverable is still outstanding if delivery is not yet done
+        // (status 'Delivery Due') OR the report has not been printed. The OR is
+        // grouped in a closure so it can't leak into other where clauses. (The
+        // old code tested delivery_status = 'Pending', a value that does not
+        // exist in the enum, so that branch was dead.)
+        $pendingDeliverables = Work::where(function ($q) {
+            $q->where('delivery_status', 'Delivery Due')
+              ->orWhere('is_printed', false);
+        })->count();
 
         // 5. Work Inflow Trend (Last 6 months)
         $months = [];

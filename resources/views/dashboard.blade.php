@@ -1,261 +1,180 @@
 @extends('layouts.app')
 
+@section('header', 'Welcome back, ' . auth()->user()->name)
+@section('subheader', 'Select a workspace or jump directly into a workflow queue.')
+
+@section('header_actions')
+    @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin'))
+        <a href="{{ route('works.dashboard') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-chart-pie text-[color:var(--saas-primary)]"></i> Work Analytics
+        </a>
+    @endif
+    @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'In-Charge'))
+        <a href="{{ route('works.create') }}" class="btn btn-primary btn-sm">
+            <i class="fas fa-plus"></i> Create Work
+        </a>
+    @endif
+@endsection
+
 @section('content')
-<div class="container-fluid py-5" style="max-width: 1400px;">
-    <!-- Welcome Header -->
-    <div class="mb-5">
-        <h2 class="font-weight-bolder text-dark mb-1" style="letter-spacing: -0.5px;">
-            Welcome back, {{ auth()->user()->name }} 👋
-        </h2>
-        <p class="text-muted mb-0">Select a module below to manage your tasks and workflows.</p>
+@php
+    $roles = auth()->user()->roles;
+    $isAdmin = $roles->contains('name', 'Super Admin') || $roles->contains('name', 'KKDA Admin');
+    $isInCharge = $isAdmin || $roles->contains('name', 'In-Charge');
+    $cardCls = 'group flex h-full items-center gap-4 rounded-xl border border-slate-300 bg-white p-4 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md no-underline';
+    $iconWrapCls = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg';
+@endphp
+
+<div class="mx-auto max-w-7xl space-y-6">
+    <!-- Mobile quick actions (shown below sm where topbar actions hide) -->
+    <div class="flex flex-wrap gap-2 sm:hidden">
+        @if($isAdmin)
+            <a href="{{ route('works.dashboard') }}" class="btn btn-outline-secondary btn-sm flex-1">
+                <i class="fas fa-chart-pie"></i> Work Analytics
+            </a>
+        @endif
+        @if($isInCharge)
+            <a href="{{ route('works.create') }}" class="btn btn-primary btn-sm flex-1">
+                <i class="fas fa-plus"></i> Create Work
+            </a>
+        @endif
     </div>
 
-    <!-- Quick Access Grid -->
-    <div class="row">
-        
-        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin'))
-        <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
-            <a href="{{ route('works.dashboard') }}" class="text-decoration-none module-link">
-                <div class="premium-card h-100">
-                    <div class="card-icon bg-primary-soft text-primary">
-                        <i class="fas fa-chart-pie"></i>
-                    </div>
-                    <h5 class="card-title font-weight-bolder text-dark mb-2">Work Dashboard</h5>
-                    <p class="card-text text-muted small mb-0">All KPIs, graphs, and charts overview.</p>
+    <!-- Section 1: Core Operations -->
+    <section>
+        <h2 class="app-section-label mb-3 uppercase text-slate-500">Core Operations</h2>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            @if($isAdmin)
+            <a href="{{ route('works.index') }}" class="{{ $cardCls }}">
+                <div class="{{ $iconWrapCls }} bg-primary-soft text-primary">
+                    <i class="fas fa-layer-group"></i>
                 </div>
+                <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-slate-900">All Works</div>
+                    <p class="mt-0.5 truncate text-xs text-slate-500 mb-0">Complete list of all works in the system.</p>
+                </div>
+                <i class="fas fa-chevron-right text-xs text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-600"></i>
             </a>
-        </div>
-        @endif
+            @endif
 
-        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'In-Charge'))
-        <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
-            <a href="{{ route('works.create') }}" class="text-decoration-none module-link">
-                <div class="premium-card h-100 border-primary-left">
-                    <div class="card-icon bg-success-soft text-success">
-                        <i class="fas fa-plus-circle"></i>
-                    </div>
-                    <h5 class="card-title font-weight-bolder text-dark mb-2">Create Work</h5>
-                    <p class="card-text text-muted small mb-0">Start a new evaluation or task entry.</p>
+            @if($isInCharge)
+            <a href="{{ route('works.myWorks') }}" class="{{ $cardCls }}">
+                <div class="{{ $iconWrapCls }} bg-info-soft text-info">
+                    <i class="fas fa-folder-open"></i>
                 </div>
-            </a>
-        </div>
-        
-        <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
-            <a href="{{ route('works.myWorks') }}" class="text-decoration-none module-link">
-                <div class="premium-card h-100">
-                    <div class="card-icon bg-info-soft text-info">
-                        <i class="fas fa-folder-open"></i>
-                    </div>
-                    <h5 class="card-title font-weight-bolder text-dark mb-2">My Works</h5>
-                    <p class="card-text text-muted small mb-0">View and manage tasks assigned to you.</p>
+                <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-slate-900">My Works</div>
+                    <p class="mt-0.5 truncate text-xs text-slate-500 mb-0">View and manage tasks assigned to you.</p>
                 </div>
+                <i class="fas fa-chevron-right text-xs text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-600"></i>
             </a>
-        </div>
-        @endif
+            @endif
 
-        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin'))
-        <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
-            <a href="{{ route('works.index') }}" class="text-decoration-none module-link">
-                <div class="premium-card h-100">
-                    <div class="card-icon bg-secondary-soft text-secondary">
-                        <i class="fas fa-layer-group"></i>
-                    </div>
-                    <h5 class="card-title font-weight-bolder text-dark mb-2">All Works</h5>
-                    <p class="card-text text-muted small mb-0">Complete list of all works in the system.</p>
+            <a href="{{ route('works.hold') }}" class="{{ $cardCls }} border-l-4 border-l-rose-500">
+                <div class="{{ $iconWrapCls }} bg-danger-soft text-danger">
+                    <i class="fas fa-pause-circle"></i>
                 </div>
+                <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-slate-900">{{ $isAdmin ? 'All Hold Works' : 'My Hold Works' }}</div>
+                    <p class="mt-0.5 truncate text-xs text-slate-500 mb-0">{{ $isAdmin ? 'View all works currently on hold.' : 'View all hold works assigned to you.' }}</p>
+                </div>
+                <i class="fas fa-chevron-right text-xs text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-rose-600"></i>
             </a>
         </div>
-        @endif
+    </section>
 
-        <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
-            <a href="{{ route('works.hold') }}" class="text-decoration-none module-link">
-                <div class="premium-card h-100 border-danger-left">
-                    <div class="card-icon bg-danger-soft text-danger">
-                        <i class="fas fa-pause-circle"></i>
-                    </div>
-                    <h5 class="card-title font-weight-bolder text-dark mb-2">
-                        {{ (auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin')) ? 'All Hold Works' : 'My Hold Works' }}
-                    </h5>
-                    <p class="card-text text-muted small mb-0">
-                        {{ (auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin')) ? 'View all works currently on hold.' : 'View all hold works assigned to you.' }}
-                    </p>
+    <!-- Section 2: Workflow Stage Queues -->
+    @if($isAdmin || $roles->contains('name', 'Reporter') || $roles->contains('name', 'Surveyor') || $roles->contains('name', 'Checker') || $roles->contains('name', 'Delivery Person'))
+    <section>
+        <h2 class="app-section-label mb-3 uppercase text-slate-500">Workflow Stage Queues</h2>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            @if($isAdmin || $roles->contains('name', 'Reporter'))
+            <a href="{{ route('works.reporter') }}" class="{{ $cardCls }}">
+                <div class="{{ $iconWrapCls }} bg-indigo-soft text-indigo">
+                    <i class="fas fa-pen-nib"></i>
                 </div>
+                <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-slate-900">Reporter Works</div>
+                    <p class="mt-0.5 truncate text-xs text-slate-500 mb-0">Assigned for reporting.</p>
+                </div>
+                <i class="fas fa-chevron-right text-xs text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-600"></i>
             </a>
-        </div>
+            @endif
 
-        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'Reporter'))
-        <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
-            <a href="{{ route('works.reporter') }}" class="text-decoration-none module-link">
-                <div class="premium-card h-100">
-                    <div class="card-icon bg-indigo-soft text-indigo">
-                        <i class="fas fa-pen-nib"></i>
-                    </div>
-                    <h5 class="card-title font-weight-bolder text-dark mb-2">Reporter Works</h5>
-                    <p class="card-text text-muted small mb-0">Works assigned for reporting.</p>
+            @if($isAdmin || $roles->contains('name', 'Surveyor'))
+            <a href="{{ route('works.surveyor') }}" class="{{ $cardCls }}">
+                <div class="{{ $iconWrapCls }} bg-teal-soft text-teal">
+                    <i class="fas fa-map-marked-alt"></i>
                 </div>
+                <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-slate-900">Surveyor Works</div>
+                    <p class="mt-0.5 truncate text-xs text-slate-500 mb-0">On-site property surveys.</p>
+                </div>
+                <i class="fas fa-chevron-right text-xs text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-600"></i>
             </a>
-        </div>
-        @endif
+            @endif
 
-        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'Surveyor'))
-        <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
-            <a href="{{ route('works.surveyor') }}" class="text-decoration-none module-link">
-                <div class="premium-card h-100">
-                    <div class="card-icon bg-teal-soft text-teal">
-                        <i class="fas fa-map-marked-alt"></i>
-                    </div>
-                    <h5 class="card-title font-weight-bolder text-dark mb-2">Surveyor Works</h5>
-                    <p class="card-text text-muted small mb-0">Works assigned for on-site surveying.</p>
+            @if($isAdmin || $roles->contains('name', 'Checker'))
+            <a href="{{ route('works.checking') }}" class="{{ $cardCls }} border-l-4 border-l-amber-500">
+                <div class="{{ $iconWrapCls }} bg-warning-soft text-warning">
+                    <i class="fas fa-check-double"></i>
                 </div>
+                <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-slate-900">Works for Checking</div>
+                    <p class="mt-0.5 truncate text-xs text-slate-500 mb-0">Review &amp; verify tasks.</p>
+                </div>
+                <i class="fas fa-chevron-right text-xs text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-amber-600"></i>
             </a>
-        </div>
-        @endif
+            @endif
 
-        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'Checker'))
-        <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
-            <a href="{{ route('works.checking') }}" class="text-decoration-none module-link">
-                <div class="premium-card h-100 border-warning-left">
-                    <div class="card-icon bg-warning-soft text-warning">
-                        <i class="fas fa-check-double"></i>
-                    </div>
-                    <h5 class="card-title font-weight-bolder text-dark mb-2">Works for Checking</h5>
-                    <p class="card-text text-muted small mb-0">Review and verify completed tasks.</p>
+            @if($isAdmin || $roles->contains('name', 'Delivery Person'))
+            <a href="{{ route('works.delivery') }}" class="{{ $cardCls }}">
+                <div class="{{ $iconWrapCls }} bg-purple-soft text-purple">
+                    <i class="fas fa-truck"></i>
                 </div>
-            </a>
-        </div>
-        @endif
-        
-        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'Delivery Person'))
-        <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
-            <a href="{{ route('works.delivery') }}" class="text-decoration-none module-link">
-                <div class="premium-card h-100">
-                    <div class="card-icon bg-purple-soft text-purple">
-                        <i class="fas fa-truck"></i>
-                    </div>
-                    <h5 class="card-title font-weight-bolder text-dark mb-2">Works for Delivery</h5>
-                    <p class="card-text text-muted small mb-0">Manage final deliveries.</p>
+                <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-slate-900">Works for Delivery</div>
+                    <p class="mt-0.5 truncate text-xs text-slate-500 mb-0">Manage final deliveries.</p>
                 </div>
+                <i class="fas fa-chevron-right text-xs text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-600"></i>
             </a>
+            @endif
         </div>
-        @endif
-        
-        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'Bank Branch'))
-        <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
-            <a href="{{ route('works.bankBranch') }}" class="text-decoration-none module-link">
-                <div class="premium-card h-100">
-                    <div class="card-icon bg-orange-soft text-orange">
-                        <i class="fas fa-university"></i>
-                    </div>
-                    <h5 class="card-title font-weight-bolder text-dark mb-2">Bank Branch</h5>
-                    <p class="card-text text-muted small mb-0">Works associated with your bank branch.</p>
-                </div>
-            </a>
-        </div>
-        @endif
+    </section>
+    @endif
 
-        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'Accountant'))
-        <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
-            <a href="{{ route('account.index') }}" class="text-decoration-none module-link">
-                <div class="premium-card h-100">
-                    <div class="card-icon bg-danger-soft text-danger">
-                        <i class="fas fa-file-invoice-dollar"></i>
-                    </div>
-                    <h5 class="card-title font-weight-bolder text-dark mb-2">Account & Billing</h5>
-                    <p class="card-text text-muted small mb-0">Manage billing, payments, and accounts.</p>
+    <!-- Section 3: Partners & Billing -->
+    @if($isAdmin || $roles->contains('name', 'Bank Branch') || $roles->contains('name', 'Accountant'))
+    <section>
+        <h2 class="app-section-label mb-3 uppercase text-slate-500">Partners &amp; Billing</h2>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            @if($isAdmin || $roles->contains('name', 'Bank Branch'))
+            <a href="{{ route('works.bankBranch') }}" class="{{ $cardCls }}">
+                <div class="{{ $iconWrapCls }} bg-orange-soft text-orange">
+                    <i class="fas fa-university"></i>
                 </div>
+                <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-slate-900">Bank Branch</div>
+                    <p class="mt-0.5 truncate text-xs text-slate-500 mb-0">Works associated with your bank branch.</p>
+                </div>
+                <i class="fas fa-chevron-right text-xs text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-blue-600"></i>
             </a>
-        </div>
-        @endif
+            @endif
 
-    </div>
+            @if($isAdmin || $roles->contains('name', 'Accountant'))
+            <a href="{{ route('account.index') }}" class="{{ $cardCls }}">
+                <div class="{{ $iconWrapCls }} bg-success-soft text-success">
+                    <i class="fas fa-file-invoice-dollar"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-slate-900">Account &amp; Billing</div>
+                    <p class="mt-0.5 truncate text-xs text-slate-500 mb-0">Manage billing, payments, and accounts.</p>
+                </div>
+                <i class="fas fa-chevron-right text-xs text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-emerald-600"></i>
+            </a>
+            @endif
+        </div>
+    </section>
+    @endif
 </div>
-
-<style>
-/* Premium Dashboard UI */
-:root {
-    --bg-light: #eef2f6;
-    --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
-    --card-shadow-hover: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-}
-
-body {
-    background-color: var(--bg-light) !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-}
-
-.text-muted { color: #475569 !important; }
-
-/* Grid Cards */
-.module-link { display: block; height: 100%; }
-
-.premium-card {
-    background: #ffffff;
-    border-radius: 16px;
-    padding: 24px;
-    box-shadow: var(--card-shadow);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    border: 1px solid #d1d5db;
-    position: relative;
-    overflow: hidden;
-}
-
-.premium-card:hover {
-    transform: translateY(-5px);
-    box-shadow: var(--card-shadow-hover);
-    border-color: #cbd5e1;
-}
-
-.card-icon {
-    width: 50px;
-    height: 50px;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.5rem;
-    margin-bottom: 20px;
-    transition: transform 0.3s ease;
-}
-
-.premium-card:hover .card-icon {
-    transform: scale(1.1) rotate(5deg);
-}
-
-/* Specific Accent Borders */
-.border-primary-left { border-left: 4px solid #0d6efd !important; }
-.border-warning-left { border-left: 4px solid #ffc107 !important; }
-
-/* Soft Color Palettes */
-.bg-primary-soft { background-color: #cfe2ff; }
-.text-primary { color: #084298 !important; }
-
-.bg-success-soft { background-color: #d1e7dd; }
-.text-success { color: #0f5132 !important; }
-
-.bg-info-soft { background-color: #cff4fc; }
-.text-info { color: #055160 !important; }
-
-.bg-warning-soft { background-color: #fff3cd; }
-.text-warning { color: #664d03 !important; }
-
-.bg-danger-soft { background-color: #f8d7da; }
-.text-danger { color: #842029 !important; }
-
-.bg-secondary-soft { background-color: #e2e3e5; }
-.text-secondary { color: #41464b !important; }
-
-/* Custom Accents */
-.bg-indigo-soft { background-color: #e0cffc; }
-.text-indigo { color: #310560 !important; }
-
-.bg-teal-soft { background-color: #d2f4ea; }
-.text-teal { color: #0c4128 !important; }
-
-.bg-purple-soft { background-color: #e2d9f3; }
-.text-purple { color: #432874 !important; }
-
-.bg-orange-soft { background-color: #fce3ce; }
-.text-orange { color: #9e4a05 !important; }
-
-</style>
 @endsection

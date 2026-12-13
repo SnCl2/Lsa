@@ -17,6 +17,14 @@ class RoleMiddleware
             abort(403, 'Unauthorized');
         }
 
+        // An admin can block a user's login by flipping can_login off on
+        // their role relations (UserController::toggleLogin). The pivot
+        // defaults to can_login = true, so only explicitly blocked users
+        // fail this check.
+        if (!$user->roles()->where('can_login', true)->exists()) {
+            abort(403, 'Your login has been disabled. Contact your administrator.');
+        }
+
         return $next($request);
     }
 }

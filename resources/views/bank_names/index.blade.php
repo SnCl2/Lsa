@@ -1,83 +1,61 @@
 @extends('layouts.app')
 
+@section('header', 'Bank Names')
+@section('subheader', 'Autocomplete suggestions when creating or editing works.')
+
+@section('header_actions')
+    <a href="{{ route('bank-names.create') }}" class="btn btn-primary btn-sm">
+        <i class="fas fa-plus"></i> Add New Bank Name
+    </a>
+@endsection
+
 @section('content')
-<div class="container py-4" style="max-width: 1100px;">
-    <!-- Page Header -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4">
-        <div>
-            <h2 class="h3 font-weight-bold text-dark mb-1">
-                <i class="fas fa-university text-primary mr-2"></i>Bank Names
-            </h2>
-            <p class="text-muted mb-0 small">These bank names appear as autocomplete suggestions when creating or editing works.</p>
-        </div>
-        <div class="mt-3 mt-md-0">
-            <a href="{{ route('bank-names.create') }}" class="btn btn-primary px-4 py-2 font-weight-bold shadow-sm" style="border-radius: 8px;">
-                <i class="fas fa-plus-circle mr-1"></i> Add New Bank Name
-            </a>
-        </div>
+<div class="mx-auto max-w-7xl space-y-4">
+    <!-- Mobile quick action -->
+    <div class="sm:hidden">
+        <a href="{{ route('bank-names.create') }}" class="btn btn-primary btn-sm w-full">
+            <i class="fas fa-plus"></i> Add New Bank Name
+        </a>
     </div>
 
     <!-- Flash Messages -->
     @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show shadow-sm border-0" role="alert">
+        <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
             <i class="fas fa-check-circle mr-2"></i><strong>Success:</strong> {{ session('success') }}
-            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                <span aria-hidden="true">&times;</span>
-            </button>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @endif
 
     @if($errors->any())
-        <div class="alert alert-danger alert-dismissible fade show shadow-sm border-0" role="alert">
+        <div class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert">
             <i class="fas fa-exclamation-circle mr-2"></i>
             @foreach($errors->all() as $error)
                 <span>{{ $error }}</span>
             @endforeach
-            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                <span aria-hidden="true">&times;</span>
-            </button>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @endif
 
-    <!-- Search Box Card -->
-    <div class="card shadow-sm border-0 mb-4" style="border-radius: 12px;">
-        <div class="card-body p-3">
-            <form method="GET" action="{{ route('bank-names.index') }}" class="row align-items-center">
-                <div class="col-md-9 col-sm-12 mb-2 mb-md-0">
-                    <div class="input-group">
-                        <div class="input-group-prepend">
-                            <span class="input-group-text bg-light border-right-0" style="border-color: #ced4da;">
-                                <i class="fas fa-search text-muted"></i>
-                            </span>
-                        </div>
-                        <input type="text" name="search" class="form-control border-left-0" style="border-color: #ced4da;"
-                               placeholder="Search bank name..." 
-                               value="{{ request('search') }}">
-                    </div>
-                </div>
-                <div class="col-md-3 col-sm-12 d-flex">
-                    <button type="submit" class="btn btn-primary btn-block mr-2 font-weight-bold">
-                        <i class="fas fa-filter mr-1"></i> Filter
-                    </button>
-                    @if(request('search'))
-                        <a href="{{ route('bank-names.index') }}" class="btn btn-outline-secondary" title="Clear filter">
-                            <i class="fas fa-times"></i>
-                        </a>
-                    @endif
-                </div>
-            </form>
-        </div>
-    </div>
+    <!-- Unified Data Table Card -->
+    <div class="card shadow-sm overflow-hidden">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-2">
+                <h5 class="mb-0 font-weight-bold text-slate-900">Bank Names Directory</h5>
+                <span class="badge bg-primary">{{ $bankNames->total() }} Total</span>
+            </div>
 
-    <!-- Data Table Card -->
-    <div class="card shadow-sm border-0" style="border-radius: 12px; overflow: hidden;">
-        <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-            <span class="font-weight-bold text-secondary text-uppercase small">
-                Bank Names Directory
-            </span>
-            <span class="badge badge-primary badge-pill px-3 py-1 font-weight-bold" style="font-size: 0.85rem;">
-                Total: {{ $bankNames->total() }}
-            </span>
+            <form method="GET" action="{{ route('bank-names.index') }}" class="d-flex align-items-center gap-1.5 m-0 w-full sm:w-auto">
+                <input type="text" name="search" class="form-control form-control-sm flex-1 sm:w-60"
+                       placeholder="Search bank name..." value="{{ request('search') }}">
+                <button type="submit" class="btn btn-outline-secondary btn-sm" title="Search">
+                    <i class="fas fa-search"></i>
+                </button>
+                @if(request('search'))
+                    <a href="{{ route('bank-names.index') }}" class="btn btn-outline-danger btn-sm" title="Clear filter">
+                        <i class="fas fa-times"></i>
+                    </a>
+                @endif
+            </form>
         </div>
         <div class="table-responsive">
             <table class="table table-hover table-striped mb-0">

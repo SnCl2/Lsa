@@ -1,46 +1,47 @@
 @extends('layouts.app')
 
+@section('header', 'User Incomplete Works')
+@section('subheader', 'Track incomplete works by staff member & role with urgency priority.')
+
+@section('header_actions')
+    <a href="{{ route('works.incomplete') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-arrow-left"></i> General Incomplete Works
+    </a>
+    @if(auth()->user() && (auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin')))
+        <button type="button" class="btn btn-success btn-sm" id="export-user-csv-btn">
+            <i class="fas fa-file-csv"></i> Export CSV
+        </button>
+    @endif
+@endsection
+
 @section('content')
-<div class="container-fluid py-5" style="max-width: 1400px;">
-    <!-- Page Header & Action Controls -->
-    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center mb-4">
-        <div>
-            <div class="d-flex align-items-center mb-1">
-                <h2 class="font-weight-bolder text-dark mb-0 mr-3" style="letter-spacing: -0.5px;">
-                    User Incomplete Works
-                </h2>
-                <a href="{{ route('works.incomplete') }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3 shadow-sm font-weight-bold">
-                    <i class="fas fa-arrow-left mr-1"></i> General Incomplete Works
-                </a>
-            </div>
-            <p class="text-muted mb-0">
-                Track incomplete works by staff member & role with urgency priority (critical tasks on top, recent at the bottom).
-            </p>
-        </div>
-        
-        <div class="d-flex align-items-center flex-wrap mt-3 mt-lg-0" style="gap: 10px;">
-            @if(auth()->user() && (auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin')))
-            <button type="button" class="btn btn-success rounded-pill px-4 py-2 font-weight-bold shadow-sm" id="export-user-csv-btn">
-                <i class="fas fa-file-csv mr-1"></i> Export CSV
+<div class="mx-auto max-w-7xl space-y-5">
+    <!-- Mobile quick actions -->
+    <div class="flex flex-wrap gap-2 sm:hidden">
+        <a href="{{ route('works.incomplete') }}" class="btn btn-outline-secondary btn-sm flex-1">
+            <i class="fas fa-arrow-left"></i> General Incomplete
+        </a>
+        @if(auth()->user() && (auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin')))
+            <button type="button" class="btn btn-success btn-sm flex-1" onclick="document.getElementById('export-user-csv-btn')?.click()">
+                <i class="fas fa-file-csv"></i> Export CSV
             </button>
-            @endif
-        </div>
+        @endif
     </div>
 
     <!-- Filter & User Selector Card -->
-    <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px; border: 1px solid #e2e8f0 !important;">
-        <div class="card-body p-4 bg-white" style="border-radius: 16px;">
+    <div class="card shadow-sm">
+        <div class="card-body p-4">
             <form method="GET" action="{{ route('works.user-incomplete') }}" id="userIncompleteForm" class="m-0">
                 @if(request('tab'))
                     <input type="hidden" name="tab" value="{{ request('tab') }}">
                 @endif
-                <div class="row align-items-end" style="gap: 0;">
+                <div class="row g-3 align-items-end">
                     <!-- Role Filter -->
-                    <div class="col-lg-2 col-md-4 mb-3 mb-lg-0">
-                        <label for="role" class="small font-weight-bold text-uppercase text-muted mb-1">
+                    <div class="col-lg-2 col-md-4">
+                        <label for="role" class="form-label small font-weight-bold text-uppercase text-muted mb-1">
                             <i class="fas fa-user-tag text-primary mr-1"></i> Staff Role
                         </label>
-                        <select name="role" id="role_filter" class="form-control select2-search">
+                        <select name="role" id="role_filter" class="form-control form-control-sm select2-search">
                             <option value="">All Roles</option>
                             @foreach($roles as $r)
                                 <option value="{{ $r }}" {{ $selectedRole === $r ? 'selected' : '' }}>{{ $r }}</option>
@@ -49,11 +50,11 @@
                     </div>
 
                     <!-- User Selector -->
-                    <div class="col-lg-3 col-md-4 mb-3 mb-lg-0">
-                        <label for="user_id" class="small font-weight-bold text-uppercase text-muted mb-1">
+                    <div class="col-lg-3 col-md-4">
+                        <label for="user_id" class="form-label small font-weight-bold text-uppercase text-muted mb-1">
                             <i class="fas fa-user text-primary mr-1"></i> Staff User <span class="text-danger">*</span>
                         </label>
-                        <select name="user_id" id="user_filter" class="form-control select2-search" data-placeholder="Select staff user...">
+                        <select name="user_id" id="user_filter" class="form-control form-control-sm select2-search" data-placeholder="Select staff user...">
                             <option value="">-- Select Staff User --</option>
                             @foreach($allUsers as $u)
                                 @php
@@ -69,11 +70,11 @@
                     </div>
 
                     <!-- Work Status Filter -->
-                    <div class="col-lg-2 col-md-4 mb-3 mb-lg-0">
-                        <label for="status_filter" class="small font-weight-bold text-uppercase text-muted mb-1">
+                    <div class="col-lg-2 col-md-4">
+                        <label for="status_filter" class="form-label small font-weight-bold text-uppercase text-muted mb-1">
                             <i class="fas fa-tasks text-primary mr-1"></i> Work Status
                         </label>
-                        <select name="status" id="status_filter" class="form-control font-weight-bold">
+                        <select name="status" id="status_filter" class="form-control form-control-sm font-weight-bold">
                             <option value="">All Statuses</option>
                             @foreach($availableStatuses as $st)
                                 <option value="{{ $st }}" {{ $selectedStatus === $st ? 'selected' : '' }}>{{ $st }}</option>
@@ -82,30 +83,30 @@
                     </div>
 
                     <!-- Month Filter -->
-                    <div class="col-lg-2 col-md-4 mb-3 mb-lg-0">
-                        <label for="month" class="small font-weight-bold text-uppercase text-muted mb-1">
-                            <i class="far fa-calendar-alt text-primary mr-1"></i> Month (Optional)
+                    <div class="col-lg-2 col-md-4">
+                        <label for="month" class="form-label small font-weight-bold text-uppercase text-muted mb-1">
+                            <i class="far fa-calendar-alt text-primary mr-1"></i> Month
                         </label>
-                        <input type="month" name="month" id="month_filter" class="form-control font-weight-bold" value="{{ $month }}" placeholder="All Months">
+                        <input type="month" name="month" id="month_filter" class="form-control form-control-sm font-weight-bold" value="{{ $month }}" placeholder="All Months">
                     </div>
 
-                    <!-- Sort Order: "resent will be in bottom" -->
-                    <div class="col-lg-2 col-md-4 mb-3 mb-lg-0">
-                        <label for="sort" class="small font-weight-bold text-uppercase text-muted mb-1">
+                    <!-- Sort Order -->
+                    <div class="col-lg-2 col-md-4">
+                        <label for="sort" class="form-label small font-weight-bold text-uppercase text-muted mb-1">
                             <i class="fas fa-sort-amount-down-alt text-primary mr-1"></i> Priority Order
                         </label>
-                        <select name="sort" id="sort_filter" class="form-control font-weight-bold">
-                            <option value="oldest_first" {{ $sort === 'oldest_first' ? 'selected' : '' }}>Oldest First (Recent at Bottom)</option>
+                        <select name="sort" id="sort_filter" class="form-control form-control-sm font-weight-bold">
+                            <option value="oldest_first" {{ $sort === 'oldest_first' ? 'selected' : '' }}>Oldest First</option>
                             <option value="newest_first" {{ $sort === 'newest_first' ? 'selected' : '' }}>Newest First</option>
                         </select>
                     </div>
 
                     <!-- Actions -->
-                    <div class="col-lg-1 col-md-4 d-flex align-items-center" style="gap: 6px;">
-                        <button type="submit" class="btn btn-primary btn-block rounded-pill py-2 font-weight-bold shadow-sm" title="Apply Filter">
+                    <div class="col-lg-1 col-md-4 d-flex align-items-center gap-1">
+                        <button type="submit" class="btn btn-primary btn-sm flex-grow-1 font-weight-bold" title="Apply Filter">
                             Apply
                         </button>
-                        <a href="{{ route('works.user-incomplete') }}" class="btn btn-outline-secondary rounded-pill py-2 px-3 font-weight-bold shadow-sm" title="Reset Filters">
+                        <a href="{{ route('works.user-incomplete') }}" class="btn btn-outline-secondary btn-sm" title="Reset Filters">
                             <i class="fas fa-sync-alt"></i>
                         </a>
                     </div>
@@ -529,37 +530,13 @@
 </div>
 
 <style>
-:root {
-    --bg-light: #eef2f6;
-    --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
-    --card-shadow-hover: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-    
-    --info-soft: #e0f2fe;
-    --info-text: #0369a1;
-    --warning-soft: #fef3c7;
-    --warning-text: #b45309;
-    --danger-soft: #fee2e2;
-    --danger-text: #b91c1c;
-    --primary-soft: #ede9fe;
-    --primary-text: #4f46e5;
-}
-
-body {
-    background-color: var(--bg-light) !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-}
-
-.text-muted {
-    color: #475569 !important;
-}
-
-/* KPI Cards */
+/* View-specific KPI Cards (not covered by global app.css) */
 .block-link { display: block; }
 .kpi-card {
     background: #ffffff;
     border-radius: 16px;
     padding: 24px;
-    box-shadow: var(--card-shadow);
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     position: relative;
     overflow: hidden;
@@ -567,7 +544,7 @@ body {
 }
 .kpi-card:hover {
     transform: translateY(-4px);
-    box-shadow: var(--card-shadow-hover);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
 }
 .kpi-subtitle {
     font-size: 0.75rem;
@@ -594,11 +571,11 @@ body {
 .active-very-old { border-bottom: 4px solid #dc3545; }
 .active-total { border-bottom: 4px solid #4f46e5; }
 
-/* Search Box */
+/* Custom Search Box */
 .search-box {
     display: flex;
     align-items: center;
-    background: var(--bg-light);
+    background: #f1f5f9;
     border-radius: 20px;
     border: 1px solid #e2e8f0;
     width: 280px;
@@ -611,8 +588,8 @@ body {
 }
 
 /* Data Table */
-.data-card { 
-    border-radius: 16px; 
+.data-card {
+    border-radius: 16px;
     border: 1px solid #d1d5db !important;
 }
 .premium-table { margin-bottom: 0; }
@@ -644,10 +621,10 @@ body {
     font-weight: 700;
     font-size: 0.75rem;
 }
-.bg-info-soft { background-color: var(--info-soft); color: var(--info-text); }
-.bg-warning-soft { background-color: var(--warning-soft); color: var(--warning-text); }
-.bg-danger-soft { background-color: var(--danger-soft); color: var(--danger-text); }
-.bg-primary-soft { background-color: var(--primary-soft); color: var(--primary-text); }
+.bg-info-soft { background-color: #e0f2fe; color: #0369a1; }
+.bg-warning-soft { background-color: #fef3c7; color: #b45309; }
+.bg-danger-soft { background-color: #fee2e2; color: #b91c1c; }
+.bg-primary-soft { background-color: #ede9fe; color: #4f46e5; }
 
 /* Team Avatars */
 .team-avatars { display: flex; align-items: center; }

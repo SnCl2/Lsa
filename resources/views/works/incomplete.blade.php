@@ -1,55 +1,43 @@
 @extends('layouts.app')
 
+@section('header', 'Incomplete Works')
+@section('subheader', 'Monitor and track ongoing tasks across different age categories.')
+
+@section('header_actions')
+    @if(auth()->user()->roles->contains('name', 'Super Admin') || 
+        auth()->user()->roles->contains('name', 'KKDA Admin'))
+        <a href="{{ route('works.user-incomplete') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-user-clock text-[color:var(--saas-primary)]"></i> By User Report
+        </a>
+        <button type="button" class="btn btn-success btn-sm" id="export-csv-btn">
+            <i class="fas fa-file-csv"></i> Export CSV
+        </button>
+    @endif
+@endsection
+
 @section('content')
-<div class="container-fluid py-5" style="max-width: 1400px;">
-    <!-- Page Header & Filter -->
-    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center mb-5">
-        <div>
-            <h2 class="font-weight-bolder text-dark mb-1" style="letter-spacing: -0.5px;">
-                Incomplete Works
-            </h2>
-            <p class="text-muted mb-0">Monitor and track ongoing tasks across different age categories.</p>
-        </div>
-        
-        <div class="d-flex align-items-center flex-wrap mt-3 mt-lg-0">
-            <form method="GET" action="{{ route('works.incomplete') }}" class="d-flex align-items-center p-2 bg-white rounded-pill shadow-sm" style="border: 1px solid #edf2f7;">
-                @if(request('search'))
-                    <input type="hidden" name="search" value="{{ request('search') }}">
-                @endif
-                @if(request('tab'))
-                    <input type="hidden" name="tab" value="{{ request('tab') }}">
-                @endif
-                <div class="d-flex align-items-center px-3" style="border-right: 1px solid #edf2f7;">
-                    <i class="fas fa-university text-primary mr-2"></i>
-                    <select name="bank_branch" class="form-control border-0 shadow-none font-weight-bold text-secondary" style="background: transparent; outline: none; width: 180px; padding: 0; height: auto;">
-                        <option value="">All Branches</option>
-                        @foreach($usersByRole['Bank Branch'] as $id => $name)
-                            <option value="{{ $id }}" {{ (string)request('bank_branch') === (string)$id ? 'selected' : '' }}>{{ $name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="d-flex align-items-center px-3">
-                    <i class="fas fa-calendar-alt text-primary mr-2"></i>
-                    <input type="month" name="month" class="form-control border-0 shadow-none font-weight-bold text-secondary" style="background: transparent; outline: none; width: 150px;" value="{{ $month }}">
-                </div>
-                <button type="submit" class="btn btn-primary rounded-pill px-4 py-2 font-weight-bold" style="transition: transform 0.2s;">
-                    Apply
-                </button>
-            </form>
-            @if(auth()->user()->roles->contains('name', 'Super Admin') || 
-                auth()->user()->roles->contains('name', 'KKDA Admin'))
-            <a href="{{ route('works.user-incomplete') }}" class="btn btn-outline-primary rounded-pill px-3 py-2 font-weight-bold ml-2 shadow-sm">
-                <i class="fas fa-user-clock mr-1"></i> By User Report
-            </a>
-            <button type="button" class="btn btn-success rounded-pill px-3 py-2 font-weight-bold ml-2 shadow-sm" id="export-csv-btn">
-                <i class="fas fa-file-csv mr-1"></i> Export CSV
-            </button>
-            @endif
-        </div>
+@php
+    $activeIncompleteFilters = collect([
+        request('bank_branch'),
+        request('month') && request('month') !== now()->format('Y-m') ? request('month') : null,
+        request('search'),
+    ])->filter()->count();
+@endphp
+<div class="mx-auto max-w-7xl space-y-5" x-data="{ filterDrawerOpen: false }" @keydown.escape.window="filterDrawerOpen = false">
+    <!-- Mobile quick actions -->
+    @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin'))
+    <div class="flex flex-wrap gap-2 sm:hidden">
+        <a href="{{ route('works.user-incomplete') }}" class="btn btn-outline-secondary btn-sm flex-1">
+            <i class="fas fa-user-clock"></i> By User Report
+        </a>
+        <button type="button" class="btn btn-success btn-sm flex-1" onclick="document.getElementById('export-csv-btn')?.click()">
+            <i class="fas fa-file-csv"></i> Export CSV
+        </button>
     </div>
+    @endif
 
     <!-- KPI Cards (Tabs) -->
-    <div class="row mb-5">
+    <div class="row g-3">
         <!-- Recent -->
         <div class="col-md-4 mb-3 mb-md-0">
             <a href="{{ route('works.incomplete', ['month' => $month, 'tab' => 'recent', 'search' => request('search'), 'bank_branch' => request('bank_branch')]) }}" class="text-decoration-none block-link">
@@ -106,27 +94,37 @@
     </div>
 
     <!-- Main Data Table -->
-    <div class="card data-card border-0 shadow-sm overflow-hidden">
-        <div class="card-header bg-white py-4 px-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center border-bottom border-light">
-            <h5 class="mb-3 mb-md-0 font-weight-bolder text-dark">
-                Task List
-                @if($tab === 'recent') <span class="badge premium-badge bg-info-soft text-info ml-2">Recent</span>
-                @elseif($tab === 'old') <span class="badge premium-badge bg-warning-soft text-warning ml-2">Old</span>
-                @elseif($tab === 'very_old') <span class="badge premium-badge bg-danger-soft text-danger ml-2">Very Old</span>
+    <div class="card data-card shadow-sm overflow-hidden">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-2">
+                <h5 class="mb-0 font-weight-bolder text-slate-900">Task List</h5>
+                @if($tab === 'recent') <span class="badge bg-info">Recent</span>
+                @elseif($tab === 'old') <span class="badge bg-warning">Aging (5–9d)</span>
+                @elseif($tab === 'very_old') <span class="badge bg-danger">Critical (10+d)</span>
                 @endif
-            </h5>
-            
-            <form method="GET" action="{{ route('works.incomplete') }}" class="m-0">
-                <input type="hidden" name="month" value="{{ $month }}">
-                <input type="hidden" name="tab" value="{{ $tab }}">
-                @if(request('bank_branch'))
-                    <input type="hidden" name="bank_branch" value="{{ request('bank_branch') }}">
-                @endif
-                <div class="search-box">
-                    <i class="fas fa-search text-muted ml-3"></i>
-                    <input type="text" name="search" class="form-control border-0 shadow-none pl-2 pr-3" placeholder="Search applicant, ID..." value="{{ request('search') }}">
-                </div>
-            </form>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2 w-full sm:w-auto">
+                <form method="GET" action="{{ route('works.incomplete') }}" class="d-flex align-items-center gap-1.5 m-0 flex-1 sm:flex-initial">
+                    <input type="hidden" name="month" value="{{ $month }}">
+                    <input type="hidden" name="tab" value="{{ $tab }}">
+                    @if(request('bank_branch'))
+                        <input type="hidden" name="bank_branch" value="{{ request('bank_branch') }}">
+                    @endif
+                    <input type="text" name="search" class="form-control form-control-sm flex-1 sm:w-56"
+                           placeholder="Search applicant, ID..." value="{{ request('search') }}">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm" title="Search">
+                        <i class="fas fa-search"></i>
+                    </button>
+                </form>
+
+                <button type="button" @click="filterDrawerOpen = true" class="btn btn-outline-secondary btn-sm">
+                    <i class="fas fa-sliders-h text-[color:var(--saas-primary)]"></i> Filters
+                    @if($activeIncompleteFilters > 0)
+                        <span class="badge bg-primary ms-1">{{ $activeIncompleteFilters }}</span>
+                    @endif
+                </button>
+            </div>
         </div>
         
         <div class="card-body p-0">
@@ -141,7 +139,7 @@
                             <th>Valuation Values</th>
                             <th>Status</th>
                             <th>Team</th>
-                            <th class="pr-4 text-right">Actions</th>
+                            <th class="pr-4 text-end">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -178,9 +176,11 @@
                                     @endif
                                 </td>
                                 <td>
-                                    <div class="small"><strong>FMV:</strong> {{ $work->actual_value !== null ? number_format($work->actual_value, 2) : '—' }}</div>
-                                    <div class="small"><strong>RV:</strong> {{ $work->realised_value !== null ? number_format($work->realised_value, 2) : '—' }}</div>
-                                    <div class="small"><strong>DV:</strong> {{ $work->fair_market_value !== null ? number_format($work->fair_market_value, 2) : '—' }}</div>
+                                    <div class="text-xs text-slate-600" style="line-height: 1.45;">
+                                        <span><strong>FMV:</strong> {{ $work->actual_value !== null ? number_format($work->actual_value, 0) : '—' }}</span> ·
+                                        <span><strong>RV:</strong> {{ $work->realised_value !== null ? number_format($work->realised_value, 0) : '—' }}</span> ·
+                                        <span><strong>DV:</strong> {{ $work->fair_market_value !== null ? number_format($work->fair_market_value, 0) : '—' }}</span>
+                                    </div>
                                 </td>
                                 <td>
                                     <div class="d-flex flex-column align-items-start">
@@ -200,9 +200,11 @@
                                         @endif
                                     </div>
                                 </td>
-                                <td class="pr-4 text-right">
-                                    <a href="{{ route('works.show', $work->id) }}" class="action-btn text-primary" title="View"><i class="fas fa-eye"></i></a>
-                                    <a href="{{ route('works.edit', $work->id) }}" class="action-btn text-warning ml-2" title="Edit"><i class="fas fa-pen"></i></a>
+                                <td class="pr-4 text-end">
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <a href="{{ route('works.show', $work->id) }}" class="btn btn-sm btn-outline-primary" title="View"><i class="fas fa-eye"></i></a>
+                                        <a href="{{ route('works.edit', $work->id) }}" class="btn btn-sm btn-outline-secondary" title="Edit"><i class="fas fa-pen"></i></a>
+                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -234,33 +236,202 @@
         </div>
         @endif
     </div>
+
+    <!-- Right-Side Filter Drawer Backdrop -->
+    <div x-show="filterDrawerOpen" x-cloak
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         @click="filterDrawerOpen = false"
+         class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px]"></div>
+
+    <!-- Right-Side Filter Drawer (Sidebar) -->
+    <aside x-show="filterDrawerOpen" x-cloak
+           x-transition:enter="transition ease-out duration-200 transform"
+           x-transition:enter-start="translate-x-full"
+           x-transition:enter-end="translate-x-0"
+           x-transition:leave="transition ease-in duration-150 transform"
+           x-transition:leave-start="translate-x-0"
+           x-transition:leave-end="translate-x-full"
+           class="fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col border-l border-slate-300 bg-white shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-200 bg-[#f8fafc] px-5 py-4">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-sliders-h text-[color:var(--saas-primary)]"></i>
+                <h5 class="mb-0 font-weight-bold text-slate-900">Filter Incomplete Works</h5>
+            </div>
+            <button type="button" @click="filterDrawerOpen = false"
+                    class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <form method="GET" action="{{ route('works.incomplete') }}" class="flex flex-1 flex-col overflow-hidden m-0">
+            <input type="hidden" name="tab" value="{{ $tab }}">
+            <div class="flex-1 overflow-y-auto p-5 space-y-4">
+                <div>
+                    <label class="form-label">Search</label>
+                    <input type="text" name="search" class="form-control form-control-sm"
+                           placeholder="Search applicant, ID..." value="{{ request('search') }}">
+                </div>
+                <div>
+                    <label class="form-label">Bank Branch</label>
+                    <select name="bank_branch" class="form-control form-control-sm">
+                        <option value="">All Branches</option>
+                        @foreach($usersByRole['Bank Branch'] as $id => $name)
+                            <option value="{{ $id }}" {{ (string)request('bank_branch') === (string)$id ? 'selected' : '' }}>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label">Month</label>
+                    <input type="month" name="month" class="form-control form-control-sm" value="{{ $month }}">
+                </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 border-t border-slate-200 bg-[#f8fafc] px-5 py-3">
+                <a href="{{ route('works.incomplete', ['tab' => $tab]) }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="fas fa-undo"></i> Reset
+                </a>
+                <button type="submit" class="btn btn-primary btn-sm px-4">
+                    <i class="fas fa-check"></i> Apply Filters
+                </button>
+            </div>
+        </form>
+    </aside>
 </div>
 
 <style>
-/* Premium Aesthetic Variables & Base */
-:root {
-    --bg-light: #eef2f6;
-    --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
-    --card-shadow-hover: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-    
-    --info-soft: #e0f2fe;
-    --info-text: #0369a1;
-    --warning-soft: #fef3c7;
-    --warning-text: #b45309;
-    --danger-soft: #fee2e2;
-    --danger-text: #b91c1c;
+/* View-specific KPI Cards (not covered by global app.css) */
+.kpi-card {
+    background: #ffffff;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+    border: 1px solid #d1d5db;
+}
+.kpi-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+.kpi-subtitle {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+.kpi-title {
+    font-size: 1.25rem;
+    font-weight: 800;
+}
+.kpi-number {
+    font-size: 2.5rem;
+    font-weight: 900;
+    line-height: 1;
+}
+.kpi-bar {
+    height: 4px;
+    border-radius: 2px;
+    transition: width 1s ease-out;
 }
 
-body {
-    background-color: var(--bg-light) !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+.active-recent { border-bottom: 4px solid #0dcaf0; }
+.active-old { border-bottom: 4px solid #ffc107; }
+.active-very-old { border-bottom: 4px solid #dc3545; }
+
+/* Custom Search Box */
+.search-box {
+    display: flex;
+    align-items: center;
+    background: #f1f5f9;
+    border-radius: 20px;
+    border: 1px solid #e2e8f0;
+    width: 250px;
+    transition: all 0.2s ease;
+}
+.search-box:focus-within {
+    border-color: #cbd5e1;
+    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.1);
+    background: #ffffff;
 }
 
-.text-muted {
-    color: #475569 !important;
+/* Data Table */
+.data-card {
+    border-radius: 16px;
+    border: 1px solid #d1d5db !important;
 }
+.premium-table { margin-bottom: 0; }
+.premium-table th {
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: #334155;
+    background-color: #f1f5f9;
+    border-top: none;
+    border-bottom: 2px solid #cbd5e1;
+    padding: 16px 12px;
+}
+.premium-table td {
+    padding: 16px 12px;
+    vertical-align: middle;
+    border-bottom: 1px solid #e2e8f0;
+    color: #1e293b;
+    font-weight: 500;
+}
+.table-row-animate { transition: background-color 0.2s ease; }
+.table-row-animate:hover { background-color: #f8fafc; }
 
-/* KPI Cards */
+/* Soft Badges */
+.premium-badge {
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-weight: 700;
+    font-size: 0.75rem;
+}
+.bg-info-soft { background-color: #e0f2fe; color: #0369a1; }
+.bg-warning-soft { background-color: #fef3c7; color: #b45309; }
+.bg-danger-soft { background-color: #fee2e2; color: #b91c1c; }
+
+/* Team Avatars */
+.team-avatars { display: flex; align-items: center; }
+.avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #64748b;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    font-weight: bold;
+    border: 2px solid white;
+    margin-left: -8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    transition: transform 0.2s ease;
+}
+.avatar:first-child { margin-left: 0; }
+.avatar:hover { transform: translateY(-2px); z-index: 10; }
+
+/* Actions */
+.action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: #f8fafc;
+    transition: all 0.2s;
+}
+.action-btn:hover {
+    background: #e2e8f0;
+    transform: scale(1.05);
+}
 .block-link { display: block; }
 .kpi-card {
     background: #ffffff;

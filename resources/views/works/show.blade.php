@@ -12,10 +12,22 @@
     </div>
 @endif
 
-<div class="container mt-4">
+<div class="mx-auto max-w-7xl">
     <div class="card">
-        <div class="card-header">
-            <h2 class="card-title">Work Details</h2>
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h2 class="card-title mb-0">Work Details #{{ $work->custom_id ?? $work->id }}</h2>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <a href="{{ route('works.index') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="fas fa-arrow-left"></i> Back to Works
+                </a>
+                @if(Route::has('works.edit'))
+                <a href="{{ route('works.edit', $work->id) }}" class="btn btn-sm btn-primary">
+                    <i class="fas fa-edit"></i> Edit Work
+                </a>
+                @endif
+            </div>
         </div>
         <div class="card-body">
             <!-- Work Identification -->
@@ -74,10 +86,10 @@
             </div>
 
             <!-- Address Section -->
-            <h5 class="mt-4 mb-3">Address</h5>
+            <h5 class="border-top pt-4 mt-4 mb-3">Address</h5>
             <div class="row">
                 @foreach(['address_line_1', 'pin_code', 'police_station'] as $field)
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label">{{ ucwords(str_replace('_', ' ', $field)) }}:</label>
                         <p class="form-control-plaintext">{{ $work->$field ?? 'N/A' }}</p>
                     </div>
@@ -85,7 +97,7 @@
             </div>
 
             <!-- Loan & Project Details -->
-            <h5 class="mt-4 mb-3">Loan & Project Details</h5>
+            <h5 class="border-top pt-4 mt-4 mb-3">Loan & Project Details</h5>
             <div class="row">
                 <div class="col-md-4">
                     <label class="form-label">Project Name:</label>
@@ -138,7 +150,7 @@
             </div>
 
             <!-- Valuation Details -->
-            <h5 class="mt-4 mb-3">Valuation Details</h5>
+            <h5 class="border-top pt-4 mt-4 mb-3">Valuation Details</h5>
             <div class="row">
                 <div class="col-md-4">
                     <label class="form-label">FMV:</label>
@@ -155,7 +167,7 @@
             </div>
 
             <!-- Status Information -->
-            <h5 class="mt-4 mb-3">Work & Payment Status</h5>
+            <h5 class="border-top pt-4 mt-4 mb-3">Work & Payment Status</h5>
             <div class="row">
                 <div class="col-md-6">
                     <label class="form-label">Status:</label>
@@ -199,7 +211,7 @@
             </div>
 
             <!-- Assignee Information -->
-            <h5 class="mt-4 mb-3">Assignee Information</h5>
+            <h5 class="border-top pt-4 mt-4 mb-3">Assignee Information</h5>
             <div class="row">
                 @foreach([
                     'surveyor' => 'Surveyor',
@@ -213,18 +225,6 @@
                     </div>
                 @endforeach
             </div>
-
-            <!-- Relatives Section -->
-            <h5 class="mt-4 mb-3">Other Applicants</h5>
-            @if($work->relatives->isNotEmpty())
-                <ul>
-                    @foreach($work->relatives as $relative)
-                        <li>{{ $relative->name }}  - {{ $relative->phone_number }}</li>
-                    @endforeach
-                </ul>
-            @else
-                <p class="text-muted">No relatives added.</p>
-            @endif
 
             <!-- PDF Section -->
             @if($work->pdf_1)

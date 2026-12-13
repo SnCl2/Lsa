@@ -28,7 +28,11 @@ class InspectionController extends Controller
     }
     public function store(Request $request, $workId)
     {
-        
+        $work = Work::findOrFail($workId);
+        if (!$this->canAccessWork($work)) {
+            return back()->withInput()->withErrors(['error' => 'You do not have permission to create an inspection for this work.']);
+        }
+
     try{
         $validatedData = $request->validate([
             // 'work_id' => 'required|exists:works,id',
@@ -113,7 +117,7 @@ class InspectionController extends Controller
             'length' => 'nullable|string|max:255',
 
             // Image Uploads
-            'uploaded_images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048000000000000',
+            'uploaded_images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048', // 2MB limit (was max:2048000000000000, effectively unlimited)
         ]);
         
 
@@ -130,7 +134,11 @@ class InspectionController extends Controller
         $validatedData['uploaded_images'] = $uploadedImages;
         $inspection = Inspection::create($validatedData);
         // dd($validatedData);
-        Work::findOrFail($workId)->update(['status' => 'Reporting']);
+        // Move the work into Reporting, but only forward — never drop a work
+        // that has already advanced (Checking/Printing/etc.) back to Reporting.
+        if (in_array($work->status, ['New File', 'Surveying'], true)) {
+            $work->update(['status' => 'Reporting']);
+        }
         
         
 
@@ -155,6 +163,11 @@ class InspectionController extends Controller
      */
     public function update(Request $request, $id)
     {
+        $inspection = Inspection::findOrFail($id);
+        if (!$this->canAccessWork($inspection->work)) {
+            return back()->withInput()->withErrors(['error' => 'You do not have permission to update this inspection.']);
+        }
+
         try {
             $validatedData = $request->validate([
                 // 'work_id' => 'required|exists:works,id',
@@ -239,7 +252,7 @@ class InspectionController extends Controller
             'length' => 'nullable|string|max:255',
 
             // Image Uploads
-            'uploaded_images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048000000000000',
+            'uploaded_images.*' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048', // 2MB limit (was max:2048000000000000, effectively unlimited)
             ]);
 
             // Handling Image Uploads
@@ -259,6 +272,11 @@ class InspectionController extends Controller
         } catch (\Exception $e) {
             return back()->withInput()->with('error', 'An error occurred: ' . $e->getMessage());
         }
+    }
+
+    private function canAccessWork(Work $work): bool
+    {
+        return app(WorkController::class)->hasWorkPermission($work);
     }
 }
 

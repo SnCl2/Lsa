@@ -1,2 +1,734 @@
 @import "tailwindcss";
 @config "../../tailwind.config.js";
+
+/* ============================================================================
+   KKDA SaaS design system
+   Light theme · blue primary · green accent · slate neutrals
+   ---------------------------------------------------------------------------
+   This file does two jobs:
+   1. Defines the shared SaaS visual layer (design tokens + restyled component
+      classes) so every page — including the data-table views that still use
+      plain Bootstrap class names — inherits one coherent SaaS look.
+   2. Replaces the per-page inline <style> blocks that used to duplicate
+      .premium-card / soft-color / body-background declarations.
+   ========================================================================= */
+
+/* ---- Design tokens (CSS variables) ---- */
+:root {
+    /* Primary — commanding deep blue for SaaS trust */
+    --saas-primary: #1e40af;
+    --saas-primary-600: #1e3a8a;
+    --saas-primary-500: #2563eb;
+    --saas-primary-50: #eff6ff;
+
+    /* Accent — emerald green */
+    --saas-accent: #10b981;
+    --saas-accent-600: #059669;
+    --saas-accent-50: #ecfdf5;
+
+    /* Warning — amber */
+    --saas-amber: #f59e0b;
+    --saas-amber-600: #d97706;
+    --saas-amber-50: #fffbeb;
+
+    /* Neutrals — balanced cool slate (comfortable for long office sessions) */
+    --saas-bg: #e8edf5;            /* page canvas — calm cool slate */
+    --saas-surface: #ffffff;       /* card / panel */
+    --saas-surface-alt: #f8fafc;   /* subtle card header / alt row */
+    --saas-border: #cbd5e1;        /* slate-300 — crisp card & input definition */
+    --saas-text: #0f172a;          /* slate-900 */
+    --saas-text-muted: #475569;    /* slate-600 — higher readability */
+    --saas-text-subtle: #64748b;   /* slate-500 */
+
+    /* Elevation */
+    --saas-shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, .05), 0 1px 3px 0 rgba(15, 23, 42, .08);
+    --saas-shadow: 0 1px 3px 0 rgba(15, 23, 42, .06), 0 4px 16px -2px rgba(15, 23, 42, .08);
+    --saas-shadow-lg: 0 10px 25px -5px rgba(15, 23, 42, .10), 0 8px 10px -6px rgba(15, 23, 42, .08);
+
+    --saas-radius: 12px;
+    --saas-radius-sm: 8px;
+    --saas-radius-pill: 9999px;
+
+    /* Spacing scale — 4/8-pt grid. Every gap/padding in the shell and
+       components snaps to one of these; nothing is a magic number. */
+    --saas-space-1: 4px;
+    --saas-space-2: 8px;
+    --saas-space-3: 12px;
+    --saas-space-4: 16px;   /* card / input inner padding */
+    --saas-space-5: 24px;
+    --saas-space-6: 32px;   /* section gap */
+
+    /* Type scale — modular (Figtree). One family, weight/size hierarchy. */
+    --saas-font: 'Figtree', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --saas-font-xs: .72rem;    /* table heads, badges, labels */
+    --saas-font-sm: .8125rem;   /* 13px — dense table cells, meta */
+    --saas-font-base: .9rem;    /* 14.4px — body, buttons, inputs */
+    --saas-font-md: 1rem;       /* card titles */
+    --saas-font-lg: 1.125rem;   /* section heads */
+    --saas-font-xl: 1.5rem;     /* page / dashboard headings */
+
+    /* Semantic soft palettes (used by dashboard + module cards) */
+    --soft-primary: #dbeafe;   --text-primary: #1e40af;
+    --soft-success: #d1fae5;   --text-success: #047857;
+    --soft-info:    #cffafe;   --text-info:    #0e7490;
+    --soft-warning: #fef3c7;   --text-warning: #b45309;
+    --soft-danger:  #fee2e2;   --text-danger:  #b91c1c;
+    --soft-secondary:#e5e7eb;  --text-secondary:#374151;
+    --soft-indigo:  #e0e7ff;   --text-indigo:  #4338ca;
+    --soft-teal:    #ccfbf1;   --text-teal:    #0f766e;
+    --soft-purple:  #ede9fe;   --text-purple:  #7c3aed;
+    --soft-orange:  #ffedd5;   --text-orange:  #c2410c;
+}
+
+/* ---- Base ---- */
+html, body {
+    height: 100%;
+}
+body {
+    background-color: var(--saas-bg);
+    color: var(--saas-text);
+    font-family: var(--saas-font);
+    font-size: var(--saas-font-base);
+    -webkit-font-smoothing: antialiased;
+}
+a, a:hover {
+    text-decoration: none;
+}
+
+/* Soft-color palette classes (shared by dashboard + module cards). */
+.bg-primary-soft   { background: var(--soft-primary); }
+.bg-success-soft   { background: var(--soft-success); }
+.bg-info-soft      { background: var(--soft-info); }
+.bg-warning-soft   { background: var(--soft-warning); }
+.bg-danger-soft    { background: var(--soft-danger); }
+.bg-secondary-soft { background: var(--soft-secondary); }
+.bg-indigo-soft    { background: var(--soft-indigo); }
+.bg-teal-soft      { background: var(--soft-teal); }
+.bg-purple-soft    { background: var(--soft-purple); }
+.bg-orange-soft    { background: var(--soft-orange); }
+
+.text-primary   { color: var(--text-primary); }
+.text-success   { color: var(--text-success); }
+.text-info      { color: var(--text-info); }
+.text-warning   { color: var(--text-warning) !important; }
+.text-danger    { color: var(--text-danger); }
+.text-secondary { color: var(--text-secondary); }
+.text-indigo    { color: var(--text-indigo); }
+.text-teal      { color: var(--text-teal); }
+.text-purple    { color: var(--text-purple); }
+.text-orange    { color: var(--text-orange); }
+
+/* Accent borders used on KPI cards. */
+.border-primary-left   { border-left: 4px solid var(--saas-primary); }
+.border-warning-left   { border-left: 4px solid #f59e0b; }
+.border-success-left   { border-left: 4px solid var(--saas-accent); }
+.border-danger-left    { border-left: 4px solid #ef4444; }
+.border-info-left      { border-left: 4px solid #06b6d4; }
+
+/* ---- Cards ----
+   Restyles Bootstrap `.card` so un-skinned views inherit the SaaS panel. */
+.card {
+    background: var(--saas-surface);
+    border: 1px solid var(--saas-border);
+    border-radius: var(--saas-radius);
+    box-shadow: var(--saas-shadow-sm);
+    margin-top: 0;
+}
+.card:hover { box-shadow: var(--saas-shadow); }
+.card-header,
+.card-footer {
+    background: var(--saas-surface-alt);
+    border: none;
+    border-bottom: 1px solid var(--saas-border);
+    border-radius: 0;
+    padding: 16px 24px;
+    color: var(--saas-text);
+}
+.card-footer { border-bottom: 0; border-top: 1px solid var(--saas-border); }
+.card-body { padding: 24px; }
+.card-title { color: var(--saas-text); font-weight: 600; font-size: 1rem; margin-bottom: 8px; }
+.card-text { color: var(--saas-text-muted); }
+
+/* Shared "premium card" used across dashboard / analytics views. */
+.premium-card {
+    background: var(--saas-surface);
+    border: 1px solid var(--saas-border);
+    border-radius: var(--saas-radius);
+    box-shadow: var(--saas-shadow-sm);
+    padding: 24px;
+    transition: transform .15s ease, box-shadow .15s ease;
+}
+.premium-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--saas-shadow);
+}
+.card-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--saas-radius-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+}
+.icon-circle {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    line-height: 1;
+}
+
+/* ---- Containers ---- */
+.container,
+.container-fluid {
+    padding-top: 0;
+}
+
+/* ---- Buttons (restyle Bootstrap `.btn` variants in SaaS palette) ---- */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 16px;
+    font-size: .85rem;
+    font-weight: 500;
+    border-radius: var(--saas-radius-sm);
+    border: 1px solid transparent;
+    cursor: pointer;
+    line-height: 1.25;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
+    white-space: nowrap;
+}
+.btn:disabled { opacity: .6; cursor: not-allowed; }
+.btn-sm { min-height: 32px; height: 32px; padding: 4px 12px; font-size: .8rem; }
+
+.btn-primary {
+    background: var(--saas-primary);
+    border-color: var(--saas-primary);
+    color: #fff;
+}
+.btn-primary:hover, .btn-primary:focus {
+    background: var(--saas-primary-600);
+    border-color: var(--saas-primary-600);
+    color: #fff;
+}
+.btn-success {
+    background: var(--saas-accent);
+    border-color: var(--saas-accent);
+    color: #fff;
+}
+.btn-success:hover, .btn-success:focus {
+    background: var(--saas-accent-600);
+    border-color: var(--saas-accent-600);
+    color: #fff;
+}
+.btn-danger {
+    background: #ef4444;
+    border-color: #ef4444;
+    color: #fff;
+}
+.btn-danger:hover, .btn-danger:focus {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #fff;
+}
+.btn-warning {
+    background: #f59e0b;
+    border-color: #f59e0b;
+    color: #fff;
+}
+.btn-warning:hover, .btn-warning:focus {
+    background: #d97706;
+    border-color: #d97706;
+    color: #fff;
+}
+.btn-info {
+    background: #06b6d4;
+    border-color: #06b6d4;
+    color: #fff;
+}
+.btn-info:hover, .btn-info:focus { background: #0891b2; border-color: #0891b2; color: #fff; }
+
+.btn-outline-primary {
+    background: var(--saas-surface);
+    border-color: var(--saas-primary);
+    color: var(--saas-primary);
+}
+.btn-outline-primary:hover { background: var(--saas-primary); color: #fff; }
+.btn-outline-secondary {
+    background: var(--saas-surface);
+    border-color: var(--saas-border);
+    color: #334155 !important;
+}
+.btn-outline-secondary:hover { background: var(--saas-bg); border-color: var(--saas-text-subtle); }
+.btn-outline-success {
+    background: var(--saas-surface);
+    border-color: #6ee7b7;
+    color: var(--text-success);
+}
+.btn-outline-success:hover { background: var(--saas-accent); border-color: var(--saas-accent); color: #fff; }
+.btn-outline-warning {
+    background: var(--saas-surface);
+    border-color: #fcd34d;
+    color: var(--text-warning);
+}
+.btn-outline-warning:hover { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+.btn-outline-danger {
+    background: var(--saas-surface);
+    border-color: #fca5a5;
+    color: var(--text-danger);
+}
+.btn-outline-danger:hover { background: #ef4444; border-color: #ef4444; color: #fff; }
+.btn-outline-info {
+    background: var(--saas-surface);
+    border-color: #67e8f9;
+    color: var(--text-info);
+}
+.btn-outline-info:hover { background: #06b6d4; border-color: #06b6d4; color: #fff; }
+
+/* ---- Forms (restyle Bootstrap `.form-control` / `.form-select` & fix @tailwindcss/forms double-arrow) ---- */
+.form-control,
+.form-select {
+    display: block;
+    width: 100%;
+    height: 40px;
+    padding: 8px 12px;
+    font-size: .85rem;
+    line-height: 1.5;
+    color: var(--saas-text);
+    background-color: var(--saas-surface);
+    border: 1px solid var(--saas-border);
+    border-radius: var(--saas-radius-sm);
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+textarea.form-control {
+    height: auto;
+    min-height: 88px;
+}
+input[type="file"].form-control,
+input[type="file"].form-control-file {
+    height: auto;
+    padding: 8px 12px;
+    font-size: .82rem;
+    background-color: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: var(--saas-radius-sm);
+}
+.form-control-sm,
+.form-select-sm,
+.input-group-sm,
+.input-group-sm > .form-control,
+.input-group-sm > .form-select,
+.input-group-sm > .input-group-text,
+.input-group-sm > .input-group-prepend,
+.input-group-sm > .input-group-prepend > .input-group-text {
+    height: 32px;
+    padding: 4px 12px;
+    font-size: .8rem;
+}
+.input-group-sm,
+.input-group-sm > .input-group-prepend {
+    padding: 0;
+}
+.form-control-lg {
+    height: 48px;
+    padding: 12px 16px;
+    font-size: .9rem;
+}
+select,
+select.form-control,
+select.form-select {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
+    background-repeat: no-repeat !important;
+    background-position: right .7rem center !important;
+    background-size: 12px 12px !important;
+    padding-right: 2.15rem !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.form-control:focus,
+.form-select:focus {
+    color: var(--saas-text);
+    background-color: var(--saas-surface);
+    border-color: var(--saas-primary-500);
+    outline: 0;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .15);
+}
+.form-control::placeholder { color: var(--saas-text-subtle); }
+.form-control:disabled { background-color: var(--saas-bg); color: var(--saas-text-subtle); }
+
+.form-label {
+    font-size: .8rem;
+    font-weight: 500;
+    color: var(--saas-text-muted);
+    margin-bottom: .35rem;
+}
+
+.form-check-input {
+    border-color: var(--saas-border);
+    cursor: pointer;
+}
+.form-check-input:checked { background-color: var(--saas-primary); border-color: var(--saas-primary); }
+.form-check-input:focus { border-color: var(--saas-primary-500); box-shadow: 0 0 0 3px rgba(37, 99, 235, .15); }
+
+/* ---- Tables ---- */
+.table {
+    background: var(--saas-surface);
+    border-radius: var(--saas-radius);
+    overflow: hidden;
+}
+.table thead {
+    background: #eef2f7;
+}
+.table th {
+    background: transparent;
+    color: var(--saas-text-muted);
+    font-size: .72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--saas-border);
+    white-space: nowrap;
+}
+.table td {
+    padding: 12px 16px;
+    border-top: 1px solid var(--saas-border);
+    color: var(--saas-text);
+    vertical-align: middle;
+}
+.table tbody tr { transition: background-color .1s ease; }
+.table tbody tr:hover { background: var(--saas-primary-50); }
+
+/* ---- Badges ---- */
+.badge {
+    display: inline-block;
+    padding: .3rem .65rem;
+    font-size: .72rem;
+    font-weight: 600;
+    line-height: 1;
+    border-radius: var(--saas-radius-pill);
+}
+.badge.bg-primary   { background: var(--soft-primary) !important;   color: var(--text-primary) !important; }
+.badge.bg-success   { background: var(--soft-success) !important;   color: var(--text-success) !important; }
+.badge.bg-info      { background: var(--soft-info) !important;      color: var(--text-info) !important; }
+.badge.bg-warning   { background: var(--soft-warning) !important;   color: var(--text-warning) !important; }
+.badge.bg-danger    { background: var(--soft-danger) !important;    color: var(--text-danger) !important; }
+.badge.bg-secondary { background: var(--soft-secondary) !important; color: var(--text-secondary) !important; }
+
+/* Bootstrap 4-style `.badge.badge-<color>` names used across the data-table
+   views. Bootstrap 5.3 defines none of these, so they render unstyled — map
+   them to the SaaS soft palettes so every colored badge is coherent. */
+.badge.badge-light    { background: var(--soft-secondary);  color: var(--text-secondary); }
+.badge.badge-primary  { background: var(--soft-primary);    color: var(--text-primary); }
+.badge.badge-success  { background: var(--soft-success);    color: var(--text-success); }
+.badge.badge-info     { background: var(--soft-info);       color: var(--text-info); }
+.badge.badge-warning  { background: var(--soft-warning);    color: var(--text-warning); }
+.badge.badge-danger   { background: var(--soft-danger);     color: var(--text-danger); }
+.badge.badge-secondary{ background: var(--soft-secondary);  color: var(--text-secondary); }
+.badge.badge-dark     { background: var(--soft-indigo);     color: var(--text-indigo); }
+
+/* Dark header row (.thead-dark) — restyle to the light SaaS theme so it stops
+   clashing with the light cards/tables. Higher specificity than Bootstrap so
+   it wins in all six views that use it. */
+.table thead.thead-dark,
+thead.thead-dark {
+    background: #eef2f7;
+    color: var(--saas-text-muted);
+}
+.table thead.thead-dark th,
+thead.thead-dark th {
+    background: transparent;
+    color: var(--saas-text-muted);
+    border-bottom: 1px solid var(--saas-border);
+}
+
+/* .btn-dark / .btn-outline-dark are undefined in this design system, so
+   Bootstrap's dark-gray leaks through in 4 works views. Give them SaaS
+   neutral treatment. */
+.btn-dark {
+    background: var(--saas-text);
+    border-color: var(--saas-text);
+    color: #fff;
+}
+.btn-dark:hover, .btn-dark:focus {
+    background: #1e293b;
+    border-color: #1e293b;
+    color: #fff;
+}
+.btn-outline-dark {
+    background: transparent;
+    border-color: var(--saas-border);
+    color: var(--saas-text-muted);
+}
+.btn-outline-dark:hover, .btn-outline-dark:focus {
+    background: var(--saas-bg);
+    border-color: var(--saas-text-subtle);
+    color: var(--saas-text);
+}
+
+/* Table status row tints (.table-primary/info/warning/success/danger/dark) —
+   Bootstrap sets strong colors; soften them so the status coloring reads as
+   an accent, not a fill, and stays legible. */
+.table .table-primary  { --bs-table-bg: rgba(37, 99, 235, .06);  --bs-table-color: var(--saas-text); }
+.table .table-info     { --bs-table-bg: rgba(6, 182, 212, .07);  --bs-table-color: var(--saas-text); }
+.table .table-warning  { --bs-table-bg: rgba(245, 158, 11, .08);  --bs-table-color: var(--saas-text); }
+.table .table-success  { --bs-table-bg: rgba(16, 185, 129, .08);  --bs-table-color: var(--saas-text); }
+.table .table-danger   { --bs-table-bg: rgba(239, 68, 68, .07);   --bs-table-color: var(--saas-text); }
+.table .table-dark     { --bs-table-bg: rgba(100, 116, 139, .10); --bs-table-color: var(--saas-text); }
+
+/* Bootstrap 4 `.input-group-prepend` wrapper used by the filter forms —
+   Bootstrap 5 renamed it to `.input-group-text`, so the old wrapper carries
+   no style. Give it the SaaS input treatment. */
+.input-group .input-group-prepend,
+.input-group-prepend {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+}
+.input-group-prepend .input-group-text,
+.input-group > .input-group-prepend {
+    display: flex;
+    align-items: center;
+    padding: .5rem .75rem;
+    font-size: .85rem;
+    color: var(--saas-text-muted);
+    background-color: var(--saas-bg);
+    border: 1px solid var(--saas-border);
+    border-right: 0;
+    border-radius: var(--saas-radius-sm) 0 0 var(--saas-radius-sm);
+    white-space: nowrap;
+}
+
+/* ---- Alerts ---- */
+.alert {
+    padding: .75rem 1rem;
+    border-radius: var(--saas-radius-sm);
+    border: 1px solid transparent;
+    font-size: .85rem;
+}
+.alert-primary   { background: var(--soft-primary);   color: var(--text-primary);   border-color: #bfdbfe; }
+.alert-success   { background: var(--soft-success);   color: var(--text-success);   border-color: #a7f3d0; }
+.alert-info      { background: var(--soft-info);      color: var(--text-info);      border-color: #a5f3fc; }
+.alert-warning   { background: var(--soft-warning);   color: var(--text-warning);   border-color: #fde68a; }
+.alert-danger    { background: var(--soft-danger);      color: var(--text-danger);    border-color: #fecaca; }
+.alert-secondary { background: var(--soft-secondary);  color: var(--text-secondary); border-color: #d1d5db; }
+
+/* ---- Pagination ---- */
+.pagination {
+    --bs-pagination-bg: transparent;
+}
+.page-link {
+    color: var(--saas-text-muted);
+    border-color: var(--saas-border);
+    border-radius: var(--saas-radius-sm) !important;
+    margin: 0 2px;
+    font-size: .85rem;
+    padding: .4rem .7rem;
+}
+.page-link:hover { color: var(--saas-primary); background: var(--saas-primary-50); }
+.active > .page-link,
+.page-link.active {
+    background: var(--saas-primary);
+    border-color: var(--saas-primary);
+    color: #fff;
+}
+.page-item.disabled .page-link { color: var(--saas-text-subtle); background: var(--saas-bg); }
+
+/* ---- Modal ---- */
+.modal-content {
+    background: var(--saas-surface);
+    border: 1px solid var(--saas-border);
+    border-radius: var(--saas-radius);
+    box-shadow: var(--saas-shadow-lg);
+}
+.modal-header,
+.modal-footer {
+    border-color: var(--saas-border);
+}
+.modal-header { padding: 1rem 1.25rem; }
+.modal-title { font-size: 1.05rem; font-weight: 600; }
+
+/* ---- Fixed card + toggle (legacy helper used by some views) ---- */
+#fixedCard {
+    position: fixed;
+    top: 90px;
+    left: 20px;
+    width: 450px;
+    height: 750px;
+    overflow: auto;
+    background: var(--saas-surface);
+    border: 1px solid var(--saas-border);
+    border-radius: var(--saas-radius);
+    box-shadow: var(--saas-shadow-lg);
+    transition: width .3s ease;
+    z-index: 10;
+}
+#toggleBtn {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 1000;
+    padding: 10px 16px;
+    background: var(--saas-primary);
+    color: #fff;
+    border: none;
+    border-radius: var(--saas-radius-sm);
+    cursor: pointer;
+    box-shadow: var(--saas-shadow);
+}
+#toggleBtn:hover { background: var(--saas-primary-600); }
+
+/* ---- Select2 · SaaS theme ---- */
+.select2-container--default .select2-selection--single {
+    padding: .4rem .75rem;
+    border: 1px solid var(--saas-border);
+    border-radius: var(--saas-radius-sm);
+}
+.select2-container--default .select2-selection--single .select2-selection__rendered {
+    color: var(--saas-text);
+    line-height: 1.5;
+}
+.select2-container--default .select2-selection--single .select2-selection__arrow { height: 30px; }
+.select2-container--default .select2-results__option--selected { background: var(--soft-primary); color: var(--text-primary); }
+.select2-container--bootstrap4 .select2-selection--single {
+    height: calc(1.5em + .75rem + 2px) !important;
+    border: 1px solid var(--saas-border);
+    border-radius: var(--saas-radius-sm);
+}
+.select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered {
+    line-height: calc(1.5em + .75rem) !important;
+    padding-left: .75rem !important;
+    color: var(--saas-text);
+}
+.select2-container--bootstrap4 .select2-selection--single .select2-selection__placeholder { color: var(--saas-text-subtle); }
+.select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow {
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    right: 8px !important;
+}
+.select2-container--bootstrap4 .select2-dropdown {
+    border-color: var(--saas-primary-500);
+    border-radius: var(--saas-radius-sm);
+    box-shadow: var(--saas-shadow);
+}
+.select2-search--dropdown .select2-search__field {
+    border: 1px solid var(--saas-border);
+    border-radius: var(--saas-radius-sm);
+    padding: 6px 10px;
+}
+
+/* ---- Nav (sidebar / topbar links that use Bootstrap .nav-link) ---- */
+.nav-link {
+    color: var(--saas-text-muted);
+    border-radius: var(--saas-radius-sm);
+    transition: color .12s ease, background-color .12s ease;
+}
+.nav-link:hover { color: var(--saas-primary); background: var(--saas-primary-50); }
+.nav-link.active { color: var(--saas-primary); background: var(--saas-primary-50); font-weight: 600; }
+
+/* ---- Topbar heading & section label (override Bootstrap 5 h1/h2 reboot sizes) ---- */
+.app-topbar-title {
+    font-size: 1.0625rem !important;
+    line-height: 1.3 !important;
+    font-weight: 700 !important;
+}
+.app-section-label {
+    font-size: 0.75rem !important;
+    line-height: 1rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.05em;
+}
+
+/* ---- Sidebar layout & pre-Alpine initial state (prevents reload overlap/flash) ---- */
+aside.app-sidebar nav a {
+    color: #dbeafe !important;
+}
+aside.app-sidebar nav a:hover,
+aside.app-sidebar nav a.bg-blue-800 {
+    color: #ffffff !important;
+}
+@media (min-width: 1024px) {
+    aside.app-sidebar { width: 72px; }
+    .main-content-shell { padding-left: 72px; }
+    html.sidebar-pinned aside.app-sidebar,
+    aside.app-sidebar.is-expanded { width: 16rem; }
+    html.sidebar-pinned .main-content-shell,
+    .main-content-shell.is-expanded { padding-left: 16rem; }
+}
+
+/* ---- Sidebar subtle scrollbar ---- */
+aside nav {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+aside nav::-webkit-scrollbar { width: 5px; }
+aside nav::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+/* ---- Bootstrap 5 collapse vs Tailwind .collapse visibility fix ---- */
+.collapse {
+    visibility: visible;
+}
+.collapse:not(.show) {
+    display: none;
+}
+.collapse.show {
+    display: block;
+    visibility: visible !important;
+}
+
+/* ---- Bootstrap 4 -> 5.3 compatibility shim for legacy views ---- */
+.form-row {
+    display: flex;
+    flex-wrap: wrap;
+    margin-right: -0.5rem;
+    margin-left: -0.5rem;
+}
+.form-row > .col,
+.form-row > [class*="col-"] {
+    flex: 0 0 auto;
+    width: 100%;
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+}
+.form-group { margin-bottom: 1rem; }
+.text-right { text-align: right !important; }
+.text-left { text-align: left !important; }
+.font-weight-bold { font-weight: 600 !important; }
+.font-weight-bolder { font-weight: 700 !important; }
+.font-weight-normal { font-weight: 400 !important; }
+.font-weight-500 { font-weight: 500 !important; }
+.font-weight-600 { font-weight: 600 !important; }
+.mr-1 { margin-right: 0.25rem !important; }
+.mr-2 { margin-right: 0.5rem !important; }
+.mr-3 { margin-right: 1rem !important; }
+.ml-1 { margin-left: 0.25rem !important; }
+.ml-2 { margin-left: 0.5rem !important; }
+.ml-3 { margin-left: 1rem !important; }
+.pl-4 { padding-left: 1.5rem !important; }
+.pr-4 { padding-right: 1.5rem !important; }
+.btn-xs {
+    padding: 0.2rem 0.6rem;
+    font-size: 0.75rem;
+    line-height: 1.4;
+}
+.card-header.bg-primary {
+    background-color: var(--saas-primary) !important;
+    color: #fff !important;
+    border-bottom-color: var(--saas-primary-600);
+}
+.card-header.bg-light {
+    background-color: #f8fafc !important;
+    color: var(--saas-text) !important;
+}

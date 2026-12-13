@@ -1,43 +1,36 @@
 @extends('layouts.app')
 
-@section('content')
-<div class="container-fluid py-4 px-md-4">
-    <!-- Breadcrumbs, Title & Actions Header -->
-    <div class="row align-items-center justify-content-between mb-3 no-print">
-        <div class="col-12 col-lg-auto mb-3 mb-lg-0">
-            <div class="d-flex align-items-center">
-                <div class="header-icon-box bg-primary text-white rounded-lg shadow-sm mr-3 p-3 text-center">
-                    <i class="fas fa-chart-pie fa-2x"></i>
-                </div>
-                <div>
-                    <h1 class="h2 text-primary font-weight-bold mb-1">Operations & Work Performance Dashboard</h1>
-                    <p class="text-muted mb-0 font-weight-500">
-                        <i class="far fa-calendar-alt mr-1 text-primary"></i> Period: 
-                        <strong class="text-dark">{{ $dateRangeLabel }}</strong>
-                        @if($period === 'today')
-                            <span class="badge badge-success ml-2 font-weight-normal px-2 py-1"><i class="fas fa-circle fa-xs mr-1"></i> Today</span>
-                        @elseif($period === 'this_month')
-                            <span class="badge badge-info ml-2 font-weight-normal px-2 py-1"><i class="fas fa-calendar-alt fa-xs mr-1"></i> Current Month</span>
-                        @elseif($period === 'current_fy')
-                            <span class="badge badge-primary ml-2 font-weight-normal px-2 py-1"><i class="fas fa-university fa-xs mr-1"></i> {{ $currentFyLabel }}</span>
-                        @endif
-                    </p>
-                </div>
-            </div>
-        </div>
+@section('header', 'Operations & Work Performance')
+@section('subheader', 'Period: ' . $dateRangeLabel)
 
-        <div class="col-12 col-lg-auto text-right">
-            <!-- Action buttons -->
-            <div class="d-inline-flex align-items-center flex-wrap">
-                <a href="{{ route('works.daily-report', array_merge(request()->query(), ['action' => 'export'])) }}" 
-                   class="btn btn-success shadow-sm mr-2 mb-2 mb-sm-0 font-weight-600">
-                    <i class="fas fa-file-csv mr-1"></i> Export CSV
-                </a>
-                <button onclick="window.print()" class="btn btn-primary shadow-sm font-weight-600">
-                    <i class="fas fa-print mr-1"></i> Print Report
-                </button>
-            </div>
-        </div>
+@section('header_actions')
+    <a href="{{ route('works.daily-report', array_merge(request()->query(), ['action' => 'export'])) }}" class="btn btn-success btn-sm">
+        <i class="fas fa-file-csv"></i> Export CSV
+    </a>
+    <button onclick="window.print()" class="btn btn-primary btn-sm">
+        <i class="fas fa-print"></i> Print Report
+    </button>
+@endsection
+
+@section('content')
+@php
+    $dailyFilterCount = collect([
+        $selectedBranch,
+        $selectedRole,
+        $selectedStatus,
+        $search,
+        $period !== 'today' ? $period : null,
+    ])->filter()->count();
+@endphp
+<div class="mx-auto max-w-7xl space-y-4" x-data="{ filterDrawerOpen: false }" @keydown.escape.window="filterDrawerOpen = false">
+    <!-- Mobile quick actions -->
+    <div class="flex flex-wrap gap-2 sm:hidden no-print">
+        <a href="{{ route('works.daily-report', array_merge(request()->query(), ['action' => 'export'])) }}" class="btn btn-success btn-sm flex-1">
+            <i class="fas fa-file-csv"></i> Export CSV
+        </a>
+        <button onclick="window.print()" class="btn btn-primary btn-sm flex-1">
+            <i class="fas fa-print"></i> Print Report
+        </button>
     </div>
 
     <!-- Print Header (Visible ONLY on print) -->
@@ -58,176 +51,80 @@
         @endif
     </div>
 
-    <!-- Quick Date Preset Pills Bar (1-Click Switching) -->
-    <div class="card border-0 shadow-sm rounded-xl mb-3 no-print bg-white">
-        <div class="card-body py-2 px-3">
-            <div class="d-flex align-items-center justify-content-between flex-wrap">
-                <span class="text-xs font-weight-bold text-uppercase text-muted mr-3 my-1">
-                    <i class="fas fa-history text-primary mr-1"></i> Quick Presets:
-                </span>
-                <div class="d-inline-flex flex-wrap gap-1 my-1">
-                    <!-- Today -->
+    <!-- Unified Compact Filter & Quick Presets Card -->
+    <div class="card shadow-sm no-print">
+        <div class="card-body p-3 space-y-3">
+            <!-- Row 1: Quick Presets + Right-Side Filter Drawer Trigger -->
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div class="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-1.5 pb-1 sm:pb-0">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 mr-1">
+                        <i class="fas fa-history text-[color:var(--saas-primary)] mr-1"></i> Presets:
+                    </span>
                     <a href="{{ route('works.daily-report', array_merge(request()->except(['date_from', 'date_to', 'date']), ['period' => 'today'])) }}" 
-                       class="btn btn-xs rounded-pill mr-1 mb-1 font-weight-600 {{ $period === 'today' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                        <i class="fas fa-clock mr-1"></i> Today
+                       class="btn btn-xs rounded-pill font-weight-600 {{ $period === 'today' ? 'btn-primary' : 'btn-outline-secondary' }}">
+                        Today
                     </a>
-
-                    <!-- Previous Day -->
                     <a href="{{ route('works.daily-report', array_merge(request()->except(['date_from', 'date_to', 'date']), ['period' => 'yesterday'])) }}" 
-                       class="btn btn-xs rounded-pill mr-1 mb-1 font-weight-600 {{ $period === 'yesterday' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                        <i class="fas fa-backward mr-1"></i> Previous Day
+                       class="btn btn-xs rounded-pill font-weight-600 {{ $period === 'yesterday' ? 'btn-primary' : 'btn-outline-secondary' }}">
+                        Previous Day
                     </a>
-
-                    <!-- This Month -->
                     <a href="{{ route('works.daily-report', array_merge(request()->except(['date_from', 'date_to', 'date']), ['period' => 'this_month'])) }}" 
-                       class="btn btn-xs rounded-pill mr-1 mb-1 font-weight-600 {{ $period === 'this_month' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                        <i class="fas fa-calendar-alt mr-1"></i> This Month ({{ $thisMonthLabel }})
+                       class="btn btn-xs rounded-pill font-weight-600 {{ $period === 'this_month' ? 'btn-primary' : 'btn-outline-secondary' }}">
+                        This Month ({{ $thisMonthLabel }})
                     </a>
-
-                    <!-- Previous Month -->
                     <a href="{{ route('works.daily-report', array_merge(request()->except(['date_from', 'date_to', 'date']), ['period' => 'prev_month'])) }}" 
-                       class="btn btn-xs rounded-pill mr-1 mb-1 font-weight-600 {{ $period === 'prev_month' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                        <i class="fas fa-calendar-minus mr-1"></i> Previous Month ({{ $prevMonthLabel }})
+                       class="btn btn-xs rounded-pill font-weight-600 {{ $period === 'prev_month' ? 'btn-primary' : 'btn-outline-secondary' }}">
+                        Prev Month ({{ $prevMonthLabel }})
                     </a>
-
-                    <!-- Current FY -->
                     <a href="{{ route('works.daily-report', array_merge(request()->except(['date_from', 'date_to', 'date']), ['period' => 'current_fy'])) }}" 
-                       class="btn btn-xs rounded-pill mr-1 mb-1 font-weight-600 {{ $period === 'current_fy' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                        <i class="fas fa-university mr-1"></i> Current FY ({{ $currentFyLabel }})
+                       class="btn btn-xs rounded-pill font-weight-600 {{ $period === 'current_fy' ? 'btn-primary' : 'btn-outline-secondary' }}">
+                        Current FY ({{ $currentFyLabel }})
                     </a>
-
-                    <!-- Previous FY -->
                     <a href="{{ route('works.daily-report', array_merge(request()->except(['date_from', 'date_to', 'date']), ['period' => 'prev_fy'])) }}" 
-                       class="btn btn-xs rounded-pill mr-1 mb-1 font-weight-600 {{ $period === 'prev_fy' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                        <i class="fas fa-landmark mr-1"></i> Previous FY ({{ $prevFyLabel }})
+                       class="btn btn-xs rounded-pill font-weight-600 {{ $period === 'prev_fy' ? 'btn-primary' : 'btn-outline-secondary' }}">
+                        Prev FY ({{ $prevFyLabel }})
                     </a>
+                    <button type="button" @click="filterDrawerOpen = true"
+                            class="btn btn-xs rounded-pill font-weight-600 {{ $period === 'custom' ? 'btn-primary' : 'btn-outline-secondary' }}">
+                        <i class="fas fa-calendar-alt mr-1"></i> Custom Range
+                    </button>
+                </div>
 
-                    <!-- Custom Range Button -->
-                    <button type="button" onclick="toggleCustomRange()" 
-                            class="btn btn-xs rounded-pill mb-1 font-weight-600 {{ $period === 'custom' ? 'btn-primary' : 'btn-outline-secondary' }}">
-                        <i class="fas fa-sliders-h mr-1"></i> Custom Range
+                <div class="flex items-center gap-2 ml-auto">
+                    @if($dailyFilterCount > 0)
+                        <a href="{{ route('works.daily-report') }}" class="btn btn-outline-danger btn-sm" title="Reset to Today">
+                            <i class="fas fa-redo"></i> Reset
+                        </a>
+                    @endif
+                    <button type="button" @click="filterDrawerOpen = true" class="btn btn-outline-secondary btn-sm">
+                        <i class="fas fa-sliders-h text-[color:var(--saas-primary)]"></i> Filters
+                        @if($dailyFilterCount > 0)
+                            <span class="badge bg-primary ms-1">{{ $dailyFilterCount }}</span>
+                        @endif
                     </button>
                 </div>
             </div>
-        </div>
-    </div>
 
-    <!-- Main Filter Toolbar Card -->
-    <div class="card border-0 shadow-sm rounded-xl mb-4 no-print filter-card">
-        <div class="card-body p-3 p-md-4">
-            <form action="{{ route('works.daily-report') }}" method="GET" class="mb-0" id="dailyReportFilterForm">
-                <div class="row align-items-end">
-                    <!-- Period Dropdown -->
-                    <div class="col-12 col-sm-6 col-lg-3 mb-3 mb-lg-0">
-                        <label class="font-weight-bold text-xs text-uppercase text-secondary mb-1">
-                            <i class="far fa-calendar-check text-primary mr-1"></i> Date Period
-                        </label>
-                        <select name="period" id="periodSelect" class="form-control form-control-sm custom-select" onchange="handlePeriodChange(this.value)">
-                            @foreach($datePresets as $pKey => $pLabel)
-                                <option value="{{ $pKey }}" {{ $period === $pKey ? 'selected' : '' }}>
-                                    {{ $pLabel }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
+            <!-- Row 2: Inline Quick Search + Active Date Summary -->
+            <form action="{{ route('works.daily-report') }}" method="GET" class="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-slate-200 m-0">
+                <input type="hidden" name="period" value="{{ $period }}">
+                <input type="hidden" name="date_from" value="{{ $dateFrom }}">
+                <input type="hidden" name="date_to" value="{{ $dateTo }}">
+                @if($selectedBranch)<input type="hidden" name="bank_branch" value="{{ $selectedBranch }}">@endif
+                @if($selectedRole)<input type="hidden" name="role" value="{{ $selectedRole }}">@endif
+                @if($selectedStatus)<input type="hidden" name="status" value="{{ $selectedStatus }}">@endif
+                @if($selectedUserRole)<input type="hidden" name="user_role" value="{{ $selectedUserRole }}">@endif
+                @if($selectedUserId)<input type="hidden" name="user_id" value="{{ $selectedUserId }}">@endif
 
-                    <!-- Custom Date From & To -->
-                    <div class="col-12 col-sm-6 col-lg-3 mb-3 mb-lg-0" id="customDateRangeInputs">
-                        <label class="font-weight-bold text-xs text-uppercase text-secondary mb-1">
-                            <i class="fas fa-calendar-day text-info mr-1"></i> Date Range
-                        </label>
-                        <div class="input-group input-group-sm">
-                            <input type="date" name="date_from" id="dateFromInput" class="form-control font-weight-bold" 
-                                   value="{{ $dateFrom }}" title="Date From" onchange="markCustomPeriod()">
-                            <div class="input-group-prepend input-group-append">
-                                <span class="input-group-text bg-light text-muted px-2 border-left-0 border-right-0">to</span>
-                            </div>
-                            <input type="date" name="date_to" id="dateToInput" class="form-control font-weight-bold" 
-                                   value="{{ $dateTo }}" title="Date To" onchange="markCustomPeriod()">
-                        </div>
-                    </div>
-
-                    <!-- Bank Branch Filter -->
-                    <div class="col-12 col-sm-6 col-lg-2 mb-3 mb-lg-0">
-                        <label class="font-weight-bold text-xs text-uppercase text-secondary mb-1">
-                            <i class="fas fa-university text-primary mr-1"></i> Bank Branch
-                        </label>
-                        <select name="bank_branch" class="form-control form-control-sm custom-select" onchange="document.getElementById('dailyReportFilterForm').submit()">
-                            <option value="">-- All Branches --</option>
-                            @foreach($bankBranches as $id => $name)
-                                <option value="{{ $id }}" {{ (string)$selectedBranch === (string)$id ? 'selected' : '' }}>
-                                    {{ $name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <!-- Role Filter -->
-                    <div class="col-12 col-sm-6 col-lg-2 mb-3 mb-lg-0">
-                        <label class="font-weight-bold text-xs text-uppercase text-secondary mb-1">
-                            <i class="fas fa-user-tag text-info mr-1"></i> Staff Role
-                        </label>
-                        <select name="role" class="form-control form-control-sm custom-select" onchange="document.getElementById('dailyReportFilterForm').submit()">
-                            <option value="">-- All Roles --</option>
-                            @foreach($availableRoles as $roleKey => $roleLabel)
-                                <option value="{{ $roleKey }}" {{ $selectedRole === $roleKey ? 'selected' : '' }}>
-                                    {{ $roleLabel }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <!-- Status Filter & Submit Group -->
-                    <div class="col-12 col-lg-2 mb-3 mb-lg-0">
-                        <label class="font-weight-bold text-xs text-uppercase text-secondary mb-1">
-                            <i class="fas fa-tasks text-success mr-1"></i> Status / Result
-                        </label>
-                        <div class="input-group input-group-sm">
-                            <select name="status" class="form-control form-control-sm custom-select" onchange="document.getElementById('dailyReportFilterForm').submit()">
-                                <option value="">-- All Statuses --</option>
-                                @foreach($availableStatuses as $statusKey => $statusLabel)
-                                    <option value="{{ $statusKey }}" {{ $selectedStatus === $statusKey ? 'selected' : '' }}>
-                                        {{ $statusLabel }}
-                                    </option>
-                                @endforeach
-                            </select>
-                            <div class="input-group-append">
-                                <button type="submit" class="btn btn-primary" title="Apply Filter">
-                                    <i class="fas fa-arrow-right"></i>
-                                </button>
-                                @if($selectedBranch || $selectedRole || $selectedStatus || $search || $period !== 'today')
-                                    <a href="{{ route('works.daily-report') }}" class="btn btn-outline-danger" title="Reset to Today">
-                                        <i class="fas fa-redo"></i>
-                                    </a>
-                                @endif
-                            </div>
-                        </div>
-                    </div>
-                <!-- Secondary Search Row -->
-                @if($selectedUserRole)
-                    <input type="hidden" name="user_role" value="{{ $selectedUserRole }}">
-                @endif
-                @if($selectedUserId)
-                    <input type="hidden" name="user_id" value="{{ $selectedUserId }}">
-                @endif
-                <div class="row align-items-center mt-3 pt-3 border-top">
-                    <div class="col-12 col-md-6 mb-2 mb-md-0">
-                        <div class="input-group input-group-sm">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text bg-white border-right-0 text-muted"><i class="fas fa-search"></i></span>
-                            </div>
-                            <input type="text" name="search" class="form-control border-left-0" 
-                                   placeholder="Quick search by applicant, custom ID, bank name, remarks..." value="{{ $search }}">
-                            <div class="input-group-append">
-                                <button type="submit" class="btn btn-outline-primary">Search</button>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-6 text-md-right">
-                        <small class="text-muted">
-                            Showing results from <strong class="text-dark">{{ $dateFrom }}</strong> to <strong class="text-dark">{{ $dateTo }}</strong>
-                        </small>
-                    </div>
+                <div class="flex items-center gap-1.5 w-full sm:w-auto sm:flex-1 min-w-0 max-w-md">
+                    <input type="text" name="search" class="form-control form-control-sm"
+                           placeholder="Quick search by applicant, custom ID, bank name, remarks..." value="{{ $search }}">
+                    <button type="submit" class="btn btn-outline-primary btn-sm">
+                        <i class="fas fa-search"></i> Search
+                    </button>
+                </div>
+                <div class="text-xs text-slate-500">
+                    Showing results from <strong class="text-slate-800">{{ $dateFrom }}</strong> to <strong class="text-slate-800">{{ $dateTo }}</strong>
                 </div>
             </form>
         </div>
@@ -381,25 +278,22 @@
 
         <!-- Turnaround & Operational Stats Card -->
         <div class="col-12 col-lg-5">
-            <div class="card border-0 shadow-sm rounded-xl h-100 bg-light-gradient">
-                <div class="card-body py-2 px-3 d-flex align-items-center justify-content-around flex-wrap">
-                    <div class="text-center px-2 py-1">
-                        <small class="text-muted text-xs d-block font-weight-600"><i class="far fa-clock text-warning mr-1"></i>Avg Report Time</small>
+            <div class="card shadow-sm rounded-xl h-100 bg-light-gradient">
+                <div class="card-body py-2 px-3 grid grid-cols-2 sm:grid-cols-4 items-center gap-2 text-center">
+                    <div class="px-1 py-1">
+                        <small class="text-muted text-[11px] d-block font-weight-600 whitespace-nowrap"><i class="far fa-clock text-warning mr-1"></i>Avg Report</small>
                         <span class="h5 font-weight-bold text-dark mb-0">{{ $avgReporting > 0 ? $avgReporting . 'm' : '-' }}</span>
                     </div>
-                    <div class="divider-vertical d-none d-sm-block"></div>
-                    <div class="text-center px-2 py-1">
-                        <small class="text-muted text-xs d-block font-weight-600"><i class="far fa-clock text-success mr-1"></i>Avg Check Time</small>
+                    <div class="px-1 py-1 sm:border-l sm:border-slate-200">
+                        <small class="text-muted text-[11px] d-block font-weight-600 whitespace-nowrap"><i class="far fa-clock text-success mr-1"></i>Avg Check</small>
                         <span class="h5 font-weight-bold text-dark mb-0">{{ $avgChecking > 0 ? $avgChecking . 'm' : '-' }}</span>
                     </div>
-                    <div class="divider-vertical d-none d-sm-block"></div>
-                    <div class="text-center px-2 py-1">
-                        <small class="text-muted text-xs d-block font-weight-600"><i class="fas fa-university text-primary mr-1"></i>Active Branches</small>
+                    <div class="px-1 py-1 sm:border-l sm:border-slate-200">
+                        <small class="text-muted text-[11px] d-block font-weight-600 whitespace-nowrap"><i class="fas fa-university text-primary mr-1"></i>Branches</small>
                         <span class="h5 font-weight-bold text-primary mb-0">{{ $activeBranchCount }}</span>
                     </div>
-                    <div class="divider-vertical d-none d-sm-block"></div>
-                    <div class="text-center px-2 py-1">
-                        <small class="text-muted text-xs d-block font-weight-600"><i class="fas fa-users text-info mr-1"></i>Active Staff</small>
+                    <div class="px-1 py-1 sm:border-l sm:border-slate-200">
+                        <small class="text-muted text-[11px] d-block font-weight-600 whitespace-nowrap"><i class="fas fa-users text-info mr-1"></i>Staff</small>
                         <span class="h5 font-weight-bold text-info mb-0">{{ $activeStaffCount }}</span>
                     </div>
                 </div>
@@ -460,52 +354,42 @@
                                     <input type="hidden" name="status" value="{{ $selectedStatus }}">
                                 @endif
 
-                                <div class="row align-items-end">
+                                <div class="row g-3 align-items-end">
                                     <!-- Step 1: Role Selection -->
-                                    <div class="col-12 col-md-4 mb-3 mb-md-0">
-                                        <label for="selectUserRole" class="font-weight-600 text-xs text-uppercase text-secondary mb-1">
-                                            <span class="badge badge-primary rounded-circle mr-1" style="width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px;">1</span>
+                                    <div class="col-12 col-md-4">
+                                        <label for="selectUserRole" class="form-label font-weight-600 text-xs text-uppercase text-secondary mb-1">
+                                            <span class="badge bg-primary rounded-circle mr-1" style="width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px;">1</span>
                                             Select Role <span class="text-danger">*</span>
                                         </label>
-                                        <div class="input-group">
-                                            <div class="input-group-prepend">
-                                                <span class="input-group-text bg-light border-right-0 text-muted"><i class="fas fa-user-tag"></i></span>
-                                            </div>
-                                            <select name="user_role" id="selectUserRole" class="form-control border-left-0 font-weight-bold" onchange="onRoleChange(this.value)">
-                                                <option value="">-- Choose Role --</option>
-                                                @foreach($reportStaffRoles as $roleName)
-                                                    <option value="{{ $roleName }}" {{ $selectedUserRole === $roleName ? 'selected' : '' }}>
-                                                        {{ $roleName }} ({{ count($usersByRole[$roleName] ?? []) }} staff)
-                                                    </option>
-                                                @endforeach
-                                            </select>
-                                        </div>
+                                        <select name="user_role" id="selectUserRole" class="form-control font-weight-bold" onchange="onRoleChange(this.value)">
+                                            <option value="">-- Choose Role --</option>
+                                            @foreach($reportStaffRoles as $roleName)
+                                                <option value="{{ $roleName }}" {{ $selectedUserRole === $roleName ? 'selected' : '' }}>
+                                                    {{ $roleName }} ({{ count($usersByRole[$roleName] ?? []) }} staff)
+                                                </option>
+                                            @endforeach
+                                        </select>
                                     </div>
 
                                     <!-- Step 2: User Selection -->
-                                    <div class="col-12 col-md-5 mb-3 mb-md-0">
-                                        <label for="selectUserId" class="font-weight-600 text-xs text-uppercase text-secondary mb-1">
-                                            <span class="badge badge-info rounded-circle mr-1" style="width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px;">2</span>
+                                    <div class="col-12 col-md-5">
+                                        <label for="selectUserId" class="form-label font-weight-600 text-xs text-uppercase text-secondary mb-1">
+                                            <span class="badge bg-info rounded-circle mr-1" style="width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px;">2</span>
                                             Select Staff Member <span class="text-danger">*</span>
                                         </label>
-                                        <div class="input-group">
-                                            <div class="input-group-prepend">
-                                                <span class="input-group-text bg-light border-right-0 text-muted"><i class="fas fa-user"></i></span>
-                                            </div>
-                                            <select name="user_id" id="selectUserId" class="form-control border-left-0 font-weight-bold">
-                                                <option value="">-- Select a role first --</option>
-                                            </select>
-                                        </div>
+                                        <select name="user_id" id="selectUserId" class="form-control font-weight-bold">
+                                            <option value="">-- Select a role first --</option>
+                                        </select>
                                     </div>
 
                                     <!-- Actions -->
-                                    <div class="col-12 col-md-3 d-flex">
-                                        <button type="submit" class="btn btn-primary btn-block shadow-sm font-weight-600">
+                                    <div class="col-12 col-md-3 d-flex gap-2">
+                                        <button type="submit" class="btn btn-primary flex-grow-1 shadow-sm font-weight-600">
                                             <i class="fas fa-chart-pie mr-1"></i> Generate Report
                                         </button>
                                         @if($selectedUserId)
                                             <a href="{{ route('works.daily-report', ['period' => $period, 'date_from' => $dateFrom, 'date_to' => $dateTo]) }}" 
-                                               class="btn btn-outline-secondary ml-2" title="Reset Selection">
+                                               class="btn btn-outline-secondary" title="Reset Selection">
                                                 <i class="fas fa-times"></i>
                                             </a>
                                         @endif
@@ -517,19 +401,19 @@
 
                     @if(!$userReportData)
                         <!-- EMPTY STATE: Prompt to select Role & User -->
-                        <div class="card border-0 shadow-sm rounded-xl p-5 text-center bg-white my-3">
-                            <div class="py-4">
+                        <div class="card shadow-sm rounded-xl p-6 text-center bg-white my-2">
+                            <div class="py-2">
                                 <div class="empty-icon-wrap mb-3 mx-auto">
-                                    <div class="rounded-circle bg-light-primary d-inline-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
-                                        <i class="fas fa-user-check text-primary fa-2x"></i>
+                                    <div class="rounded-circle bg-light-primary d-inline-flex align-items-center justify-content-center" style="width: 64px; height: 64px;">
+                                        <i class="fas fa-user-check text-primary fa-lg"></i>
                                     </div>
                                 </div>
-                                <h4 class="font-weight-bold text-dark mb-2">Select a Staff Role & User Above</h4>
-                                <p class="text-muted mx-auto mb-4" style="max-width: 580px;">
-                                    Please select a <strong>Role</strong> (e.g. Reporter, Checker, Surveyor, In-Charge) and a specific <strong>User</strong> from the dropdown above to view their comprehensive work volume, Bank Branch segmentation, average turnaround time, status breakdown, result breakdown, valuer, project name, loan type, and work type segmentation.
+                                <h5 class="font-weight-bold text-dark mb-1">Select a Staff Role &amp; User Above</h5>
+                                <p class="text-muted text-sm mx-auto mb-3" style="max-width: 560px;">
+                                    Choose a <strong>Role</strong> and a specific <strong>User</strong> to view their work volume, branch distribution, turnaround time, and status/result breakdowns.
                                 </p>
-                                <div class="d-inline-flex align-items-center text-xs text-muted bg-light px-3 py-2 rounded-pill border">
-                                    <i class="fas fa-info-circle text-info mr-2"></i> All aggregated counts will strictly respect the active date filter: <strong>{{ $dateRangeLabel }}</strong>
+                                <div class="d-inline-flex align-items-center text-xs text-muted bg-light px-3 py-1.5 rounded-pill border">
+                                    <i class="fas fa-info-circle text-info mr-2"></i> Respects active date filter: <strong class="ml-1">{{ $dateRangeLabel }}</strong>
                                 </div>
                             </div>
                         </div>
@@ -1172,6 +1056,116 @@
             </div>
         </div>
     </div>
+
+    <!-- Right-Side Filter Drawer Backdrop -->
+    <div x-show="filterDrawerOpen" x-cloak
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         @click="filterDrawerOpen = false"
+         class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px] no-print"></div>
+
+    <!-- Right-Side Filter Drawer (Sidebar) -->
+    <aside x-show="filterDrawerOpen" x-cloak
+           x-transition:enter="transition ease-out duration-200 transform"
+           x-transition:enter-start="translate-x-full"
+           x-transition:enter-end="translate-x-0"
+           x-transition:leave="transition ease-in duration-150 transform"
+           x-transition:leave-start="translate-x-0"
+           x-transition:leave-end="translate-x-full"
+           class="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-slate-300 bg-white shadow-2xl no-print">
+        <div class="flex items-center justify-between border-b border-slate-200 bg-[#f8fafc] px-5 py-4">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-sliders-h text-[color:var(--saas-primary)]"></i>
+                <h5 class="mb-0 font-weight-bold text-slate-900">Filter Operations Report</h5>
+                @if($dailyFilterCount > 0)
+                    <span class="badge bg-primary">{{ $dailyFilterCount }} Active</span>
+                @endif
+            </div>
+            <button type="button" @click="filterDrawerOpen = false"
+                    class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <form action="{{ route('works.daily-report') }}" method="GET" id="dailyReportFilterForm" class="flex flex-1 flex-col overflow-hidden m-0">
+            @if($selectedUserRole)<input type="hidden" name="user_role" value="{{ $selectedUserRole }}">@endif
+            @if($selectedUserId)<input type="hidden" name="user_id" value="{{ $selectedUserId }}">@endif
+
+            <div class="flex-1 overflow-y-auto p-5 space-y-4">
+                <div>
+                    <label class="form-label">Date Period</label>
+                    <select name="period" id="periodSelect" class="form-control form-control-sm" onchange="handlePeriodChange(this.value)">
+                        @foreach($datePresets as $pKey => $pLabel)
+                            <option value="{{ $pKey }}" {{ $period === $pKey ? 'selected' : '' }}>{{ $pLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3" id="customDateRangeInputs">
+                    <div>
+                        <label class="form-label">Date From</label>
+                        <input type="date" name="date_from" id="dateFromInput" class="form-control form-control-sm"
+                               value="{{ $dateFrom }}" onchange="markCustomPeriod()">
+                    </div>
+                    <div>
+                        <label class="form-label">Date To</label>
+                        <input type="date" name="date_to" id="dateToInput" class="form-control form-control-sm"
+                               value="{{ $dateTo }}" onchange="markCustomPeriod()">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label">Bank Branch</label>
+                    <select name="bank_branch" class="form-control form-control-sm">
+                        <option value="">-- All Branches --</option>
+                        @foreach($bankBranches as $id => $name)
+                            <option value="{{ $id }}" {{ (string)$selectedBranch === (string)$id ? 'selected' : '' }}>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="form-label">Staff Role</label>
+                        <select name="role" class="form-control form-control-sm">
+                            <option value="">-- All Roles --</option>
+                            @foreach($availableRoles as $roleKey => $roleLabel)
+                                <option value="{{ $roleKey }}" {{ $selectedRole === $roleKey ? 'selected' : '' }}>{{ $roleLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Status / Result</label>
+                        <select name="status" class="form-control form-control-sm">
+                            <option value="">-- All Statuses --</option>
+                            @foreach($availableStatuses as $statusKey => $statusLabel)
+                                <option value="{{ $statusKey }}" {{ $selectedStatus === $statusKey ? 'selected' : '' }}>{{ $statusLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label">Quick Search</label>
+                    <input type="text" name="search" class="form-control form-control-sm"
+                           placeholder="Applicant, custom ID, bank name, remarks..." value="{{ $search }}">
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 border-t border-slate-200 bg-[#f8fafc] px-5 py-3">
+                <a href="{{ route('works.daily-report') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="fas fa-undo"></i> Reset to Today
+                </a>
+                <button type="submit" class="btn btn-primary btn-sm px-4">
+                    <i class="fas fa-check"></i> Apply Filters
+                </button>
+            </div>
+        </form>
+    </aside>
 </div>
 
 <script>
@@ -1235,23 +1229,14 @@
 </script>
 
 <style>
-    /* Styling & Design Tokens */
-    .rounded-xl {
-        border-radius: 14px !important;
-    }
-
-    .font-size-sm {
-        font-size: 0.825rem !important;
-    }
-
+    /* View-specific KPI + Dashboard tokens (not covered by global app.css) */
+    .rounded-xl { border-radius: 14px !important; }
+    .font-size-sm { font-size: 0.825rem !important; }
     .font-weight-500 { font-weight: 500 !important; }
     .font-weight-600 { font-weight: 600 !important; }
+    .text-xxs { font-size: 0.68rem !important; }
 
-    .text-xxs {
-        font-size: 0.68rem !important;
-    }
-
-    /* KPI Top Borders */
+    /* KPI Top Borders (color accents for metric cards) */
     .border-top-primary { border-top: 4px solid #3f51b5 !important; }
     .border-top-cyan    { border-top: 4px solid #0284c7 !important; }
     .border-top-teal    { border-top: 4px solid #0d9488 !important; }
@@ -1259,10 +1244,11 @@
     .border-top-success { border-top: 4px solid #059669 !important; }
     .border-top-dark    { border-top: 4px solid #334155 !important; }
 
-    /* KPI Colors & Badges */
+    /* KPI Text Colors */
     .text-cyan { color: #0284c7 !important; }
     .text-teal { color: #0d9488 !important; }
 
+    /* KPI Background Palettes */
     .bg-light-primary { background-color: #eef2ff !important; }
     .bg-light-cyan    { background-color: #f0f9ff !important; }
     .bg-light-teal    { background-color: #f0fdfa !important; }
@@ -1271,6 +1257,7 @@
     .bg-light-dark    { background-color: #f1f5f9 !important; }
     .bg-light-blue    { background-color: #f8fafc !important; }
 
+    /* Custom Badge Variants (softer than Bootstrap .badge) */
     .badge-primary-subtle { background-color: #e0e7ff; color: #3730a3; }
     .badge-cyan-subtle    { background-color: #e0f2fe; color: #0369a1; }
     .badge-teal-subtle    { background-color: #ccfbf1; color: #0f766e; }
@@ -1323,7 +1310,7 @@
         border: 1px solid #eef2f6 !important;
     }
 
-    /* Tabs Styling */
+    /* Custom Tab Styling */
     .custom-dashboard-tabs .nav-link {
         color: #64748b;
         border: none;
@@ -1341,9 +1328,7 @@
         border-bottom: 3px solid #3f51b5;
     }
 
-    .branch-segment-card {
-        border-color: #e2e8f0 !important;
-    }
+    .branch-segment-card { border-color: #e2e8f0 !important; }
     .branch-avatar {
         width: 44px;
         height: 44px;
@@ -1352,14 +1337,10 @@
         justify-content: center;
     }
 
-    /* Print Styles */
+    /* Print Styles (keep) */
     @media print {
-        .no-print {
-            display: none !important;
-        }
-        .print-header {
-            display: block !important;
-        }
+        .no-print { display: none !important; }
+        .print-header { display: block !important; }
         body {
             background-color: #ffffff !important;
             color: #000000 !important;
@@ -1382,14 +1363,8 @@
             visibility: visible !important;
             padding: 0 !important;
         }
-        .table {
-            border-collapse: collapse !important;
-            width: 100% !important;
-        }
-        .table th, .table td {
-            border: 1px solid #ddd !important;
-            padding: 6px !important;
-        }
+        .table { border-collapse: collapse !important; width: 100% !important; }
+        .table th, .table td { border: 1px solid #ddd !important; padding: 6px !important; }
     }
 </style>
 @endsection

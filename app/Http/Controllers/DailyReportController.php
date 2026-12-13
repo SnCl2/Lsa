@@ -284,10 +284,15 @@ class DailyReportController extends Controller
         $totalActiveWorks = $allTouchedWorks->count();
 
         // 3. Operational Efficiencies (Average durations)
+        // reporting_duration_minutes / checking_duration_minutes are computed
+        // accessors (Work.php), not columns, so these still average in PHP. But
+        // select only the two timestamp columns they are derived from instead of
+        // every work column, so the average no longer hydrates full rows.
         $avgReporting = Work::whereBetween('reporting_ended_at', [$startDate, $endDate])
             ->whereNotNull('reporting_started_at')
             ->whereNotNull('reporting_ended_at')
             ->when($selectedBranch, fn($q) => $q->where('bank_branch', $selectedBranch))
+            ->select('reporting_started_at', 'reporting_ended_at')
             ->get()
             ->avg('reporting_duration_minutes') ?? 0;
 
@@ -295,6 +300,7 @@ class DailyReportController extends Controller
             ->whereNotNull('checking_started_at')
             ->whereNotNull('checking_ended_at')
             ->when($selectedBranch, fn($q) => $q->where('bank_branch', $selectedBranch))
+            ->select('checking_started_at', 'checking_ended_at')
             ->get()
             ->avg('checking_duration_minutes') ?? 0;
 
@@ -598,25 +604,34 @@ class DailyReportController extends Controller
             }
         }
 
-        // Calculate average timings for reporting & checking per user
+        // Per-user average timings. The old code ran a full get()+avg() once per
+        // active reporter and once per active checker (N+1). Two grouped queries
+        // cover every user; duration is still computed in PHP (reporting_duration_minutes
+        // is a Work accessor, not a column) over the selected timestamps.
+        $reporterAvg = Work::whereBetween('reporting_ended_at', [$startDate, $endDate])
+            ->whereNotNull('assignee_reporter')
+            ->whereNotNull('reporting_started_at')
+            ->whereNotNull('reporting_ended_at')
+            ->select('assignee_reporter', 'reporting_started_at', 'reporting_ended_at')
+            ->get()
+            ->groupBy('assignee_reporter')
+            ->map(fn($rows) => $rows->avg('reporting_duration_minutes'));
+
+        $checkerAvg = Work::whereBetween('checking_ended_at', [$startDate, $endDate])
+            ->whereNotNull('assignee_checker')
+            ->whereNotNull('checking_started_at')
+            ->whereNotNull('checking_ended_at')
+            ->select('assignee_checker', 'checking_started_at', 'checking_ended_at')
+            ->get()
+            ->groupBy('assignee_checker')
+            ->map(fn($rows) => $rows->avg('checking_duration_minutes'));
+
         foreach ($userActivity as $userId => &$activity) {
             if (isset($activity['reported'])) {
-                $avgReportingUser = Work::whereBetween('reporting_ended_at', [$startDate, $endDate])
-                    ->where('assignee_reporter', $userId)
-                    ->whereNotNull('reporting_started_at')
-                    ->whereNotNull('reporting_ended_at')
-                    ->get()
-                    ->avg('reporting_duration_minutes') ?? 0;
-                $activity['avg_reporting_time'] = round($avgReportingUser, 1);
+                $activity['avg_reporting_time'] = round($reporterAvg[$userId] ?? 0, 1);
             }
             if (isset($activity['checked'])) {
-                $avgCheckingUser = Work::whereBetween('checking_ended_at', [$startDate, $endDate])
-                    ->where('assignee_checker', $userId)
-                    ->whereNotNull('checking_started_at')
-                    ->whereNotNull('checking_ended_at')
-                    ->get()
-                    ->avg('checking_duration_minutes') ?? 0;
-                $activity['avg_checking_time'] = round($avgCheckingUser, 1);
+                $activity['avg_checking_time'] = round($checkerAvg[$userId] ?? 0, 1);
             }
         }
         unset($activity);

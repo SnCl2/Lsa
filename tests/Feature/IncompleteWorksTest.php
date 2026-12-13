@@ -31,7 +31,7 @@ class IncompleteWorksTest extends TestCase
         // Recent work (e.g., 2 days old)
         Work::factory()->create([
             'name_of_applicant' => 'Recent Applicant',
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(2),
         ]);
 
@@ -42,7 +42,11 @@ class IncompleteWorksTest extends TestCase
             'created_at' => $now->copy()->subDays(2),
         ]);
 
-        $response = $this->get(route('works.incomplete', ['tab' => 'recent']));
+        // Pin the month to the works' own month so this holds in early-January runs.
+        $response = $this->get(route('works.incomplete', [
+            'tab' => 'recent',
+            'month' => $now->copy()->subDays(2)->format('Y-m'),
+        ]));
         
         $response->assertStatus(200);
         $response->assertSee('Recent Applicant');
@@ -55,12 +59,15 @@ class IncompleteWorksTest extends TestCase
 
         Work::factory()->create([
             'name_of_applicant' => 'Old Applicant',
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(6), // 6 days old, should be in 'old'
         ]);
 
-        $response = $this->get(route('works.incomplete', ['tab' => 'old']));
-        
+        $response = $this->get(route('works.incomplete', [
+            'tab' => 'old',
+            'month' => $now->copy()->subDays(6)->format('Y-m'),
+        ]));
+
         $response->assertStatus(200);
         $response->assertSee('Old Applicant');
     }
@@ -71,12 +78,17 @@ class IncompleteWorksTest extends TestCase
 
         Work::factory()->create([
             'name_of_applicant' => 'Very Old Applicant',
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(12), // 12 days old, should be in 'very_old'
         ]);
 
-        $response = $this->get(route('works.incomplete', ['tab' => 'very_old']));
-        
+        // Pin the month to the created work's own month so the controller's
+        // month window includes it no matter what day of the month the test runs.
+        $response = $this->get(route('works.incomplete', [
+            'tab' => 'very_old',
+            'month' => $now->copy()->subDays(12)->format('Y-m'),
+        ]));
+
         $response->assertStatus(200);
         $response->assertSee('Very Old Applicant');
     }
@@ -87,13 +99,13 @@ class IncompleteWorksTest extends TestCase
 
         Work::factory()->create([
             'name_of_applicant' => 'John Wick',
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(2),
         ]);
 
         Work::factory()->create([
             'name_of_applicant' => 'Jane Doe',
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(2),
         ]);
 
@@ -113,6 +125,32 @@ class IncompleteWorksTest extends TestCase
         $response->assertSee('Export CSV');
     }
 
+    public function test_user_incomplete_page_renders_js_safe_role_lists()
+    {
+        // The dropdown JS in user_incomplete.blade.php does
+        // usersByRole[selectedRole].map(u => u.id / u.name), so each role must
+        // serialize via @json to a JS array of {id, name} objects.
+        $surveyor = User::factory()->create(['name' => 'Sam Surveyor']);
+        $surveyor->roles()->attach(Role::firstOrCreate(['name' => 'Surveyor'])->id);
+
+        $response = $this->get(route('works.user-incomplete'));
+
+        $response->assertStatus(200);
+
+        $byRole = $response->viewData('usersByRole');
+        if ($byRole instanceof \Illuminate\Support\Collection) {
+            $byRole = $byRole->toArray();
+        }
+        $this->assertArrayHasKey('Surveyor', $byRole);
+        $this->assertCount(1, $byRole['Surveyor']);
+        $this->assertSame(['id' => $surveyor->id, 'name' => 'Sam Surveyor'], $byRole['Surveyor'][0]);
+        // Every role key is present (empty arrays for roles with no staff).
+        foreach (['Surveyor', 'Reporter', 'Checker', 'In-Charge', 'Delivery Person', 'Bank Branch'] as $r) {
+            $this->assertArrayHasKey($r, $byRole);
+            $this->assertIsArray($byRole[$r]);
+        }
+    }
+
     public function test_incomplete_works_csv_export_structure_and_data()
     {
         $now = now();
@@ -120,7 +158,7 @@ class IncompleteWorksTest extends TestCase
         $incompleteWork = Work::factory()->create([
             'name_of_applicant' => 'Incomplete Export Client',
             'custom_id' => 'INC-999',
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(2),
         ]);
 
@@ -162,13 +200,13 @@ class IncompleteWorksTest extends TestCase
 
         Work::factory()->create([
             'name_of_applicant' => 'Recent Tab Applicant',
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(2),
         ]);
 
         Work::factory()->create([
             'name_of_applicant' => 'Aging Tab Applicant',
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(7),
         ]);
 
@@ -202,13 +240,13 @@ class IncompleteWorksTest extends TestCase
 
         Work::factory()->create([
             'name_of_applicant' => 'Alice Wonder',
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(2),
         ]);
 
         Work::factory()->create([
             'name_of_applicant' => 'Bob Marley',
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(2),
         ]);
 
@@ -234,14 +272,14 @@ class IncompleteWorksTest extends TestCase
         Work::factory()->create([
             'name_of_applicant' => 'Client Branch One',
             'bank_branch' => $branch1->id,
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(2),
         ]);
 
         Work::factory()->create([
             'name_of_applicant' => 'Client Branch Two',
             'bank_branch' => $branch2->id,
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $now->copy()->subDays(2),
         ]);
 
@@ -262,7 +300,7 @@ class IncompleteWorksTest extends TestCase
         $pastMonth = $now->copy()->subMonths(2);
         Work::factory()->create([
             'name_of_applicant' => 'Past Month Client',
-            'status' => 'Pending',
+            'status' => 'New File',
             'created_at' => $pastMonth,
         ]);
 

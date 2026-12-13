@@ -113,13 +113,13 @@ class Work extends Model
     {
         $prefix = strtoupper(now()->format('M')); // e.g., NOV, DEC
 
-        // Inspect recent 20 records for this valuer to find the highest sequence number in the active series.
-        // This ensures an accidental lower number cannot pull the auto-increment backward.
+        // Scan every record of this valuer's current-month series to find the
+        // highest sequence number. (The old last-20-rows window could miss the
+        // true max and hand out an already-used number; the month prefix keeps
+        // this set small — one month of work per valuer.)
         $recentWorks = static::where('valuer', $valuer)
             ->whereNotNull('custom_id')
-            ->where('custom_id', 'like', '%-%')
-            ->orderBy('id', 'desc')
-            ->limit(20)
+            ->where('custom_id', 'like', $prefix . '-%')
             ->get();
 
         $maxNumber = 0;

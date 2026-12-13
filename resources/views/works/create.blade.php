@@ -1,35 +1,40 @@
 @extends('layouts.app')
 
+@section('header', 'Create Work')
+@section('subheader', 'Enter lead details and work valuation information.')
+
+@section('header_actions')
+    <a href="{{ route('works.index') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-arrow-left"></i> Back to Works
+    </a>
+@endsection
+
 @section('content')
 @if ($errors->any())
-    <div class="alert alert-danger">
-        <ul>
+    <div class="alert alert-danger mx-auto max-w-7xl mb-4">
+        <ul class="mb-0">
             @foreach ($errors->all() as $error)
                 <li>{{ $error }}</li>
             @endforeach
         </ul>
     </div>
 @endif
-<div class="container mt-5">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1 class="mb-0">Create Work</h1>
-        <a href="{{ route('works.myWorks') }}" class="btn btn-outline-secondary">
-            <i class="fas fa-arrow-left mr-1"></i> Back to Works
+<div class="mx-auto max-w-7xl space-y-4">
+    <!-- Mobile back button -->
+    <div class="sm:hidden">
+        <a href="{{ route('works.index') }}" class="btn btn-outline-secondary btn-sm w-full">
+            <i class="fas fa-arrow-left"></i> Back to Works
         </a>
     </div>
 
     <!-- 2-Part Form Navigation -->
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="d-flex border rounded p-2 bg-light shadow-sm">
-                <button type="button" class="btn btn-primary flex-fill mr-2 py-2 font-weight-bold" id="tabBtnPart1">
-                    <span class="badge badge-light text-primary mr-1">Part 1</span> Lead Information
-                </button>
-                <button type="button" class="btn btn-outline-secondary flex-fill py-2 font-weight-bold" id="tabBtnPart2">
-                    <span class="badge badge-secondary mr-1">Part 2</span> Work & Valuation Details
-                </button>
-            </div>
-        </div>
+    <div class="flex flex-col sm:flex-row gap-2 rounded-xl border border-slate-300 bg-white p-2 shadow-sm">
+        <button type="button" class="btn btn-primary flex-1 py-2 font-weight-bold" id="tabBtnPart1">
+            <span class="badge bg-white text-primary mr-1">Part 1</span> Lead Information
+        </button>
+        <button type="button" class="btn btn-outline-secondary flex-1 py-2 font-weight-bold" id="tabBtnPart2">
+            <span class="badge bg-secondary text-white mr-1">Part 2</span> Work &amp; Valuation Details
+        </button>
     </div>
 
     <form id="workCreateForm" action="{{ route('works.store') }}" method="POST" enctype="multipart/form-data">
@@ -168,16 +173,16 @@
                         </div>
                         <div class="form-group col-md-6">
                             <label for="loan_amount_requested">Loan Amount Requested</label>
-                            <div class="d-flex">
+                            <div class="flex flex-col sm:flex-row gap-2">
                                 <!-- Unit dropdown -->
-                                <select class="form-control mr-2" id="unit" style="max-width: 200px;">
+                                <select class="form-control sm:w-36 shrink-0" id="unit">
                                     <option value="">Select Unit</option>
                                     <option value="Lakh">Lakh</option>
                                     <option value="Cr">Cr</option>
                                 </select>
                         
                                 <!-- Loan amount input -->
-                                <input type="text" class="form-control" id="loan_amount_requested" name="loan_amount_requested" value="{{ old('loan_amount_requested') }}">
+                                <input type="text" class="form-control flex-1" id="loan_amount_requested" name="loan_amount_requested" value="{{ old('loan_amount_requested') }}" placeholder="Enter amount">
                             </div>
                         </div>
                     </div>
@@ -215,14 +220,14 @@
                     </div>
 
                     <!-- Part 1 Action Buttons -->
-                    <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 mt-4 pt-3 border-top">
                         <div>
-                            <button type="submit" class="btn btn-outline-primary font-weight-bold px-4 py-2" id="saveLeadBtn">
+                            <button type="submit" class="btn btn-outline-primary font-weight-bold w-full sm:w-auto px-4" id="saveLeadBtn">
                                 <i class="fas fa-bookmark mr-1"></i> Save as Lead
                             </button>
                             <small class="text-muted d-block mt-1">Submit only Part 1 to create this record as a lead.</small>
                         </div>
-                        <button type="button" class="btn btn-primary font-weight-bold px-4 py-2" id="goToPart2Btn">
+                        <button type="button" class="btn btn-primary font-weight-bold w-full sm:w-auto px-4" id="goToPart2Btn">
                             Continue to Part 2 <i class="fas fa-arrow-right ml-1"></i>
                         </button>
                     </div>
@@ -232,9 +237,9 @@
 
         <!-- ================= PART 2: WORK & VALUATION DETAILS ================= -->
         <div id="part2Section" style="display: none;">
-            <div class="card mb-4 border-info shadow-sm">
-                <div class="card-header bg-info text-white font-weight-bold">
-                    <i class="fas fa-clipboard-list mr-2"></i>Part 2: Work & Valuation Details
+            <div class="card mb-4 shadow-sm">
+                <div class="card-header bg-primary text-white font-weight-bold">
+                    <i class="fas fa-clipboard-list mr-2"></i>Part 2: Work &amp; Valuation Details
                 </div>
                 <div class="card-body">
                     <div class="form-row">
@@ -301,10 +306,10 @@
                         </div>
                         <div class="form-group col-md-4">
                             <label for="is_hold">Hold Status</label>
-                            <div class="custom-control custom-switch mt-2">
+                            <div class="form-check form-switch mt-2">
                                 <input type="hidden" name="is_hold" value="0">
-                                <input type="checkbox" class="custom-control-input part2-field" id="is_hold" name="is_hold" value="1" {{ old('is_hold') ? 'checked' : '' }}>
-                                <label class="custom-control-label text-danger font-weight-bold" for="is_hold">
+                                <input type="checkbox" class="form-check-input part2-field" id="is_hold" name="is_hold" value="1" {{ old('is_hold') ? 'checked' : '' }}>
+                                <label class="form-check-label text-danger font-weight-bold" for="is_hold">
                                     <i class="fas fa-pause-circle"></i> Put this work On Hold
                                 </label>
                             </div>
@@ -370,11 +375,11 @@
                     @endif
 
                     <!-- Part 2 Action Buttons -->
-                    <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
-                        <button type="button" class="btn btn-secondary font-weight-bold px-4 py-2" id="backToPart1Btn">
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 mt-4 pt-3 border-top">
+                        <button type="button" class="btn btn-outline-secondary font-weight-bold w-full sm:w-auto px-4" id="backToPart1Btn">
                             <i class="fas fa-arrow-left mr-1"></i> Back to Part 1
                         </button>
-                        <button type="submit" class="btn btn-success font-weight-bold px-4 py-2" id="createWorkBtn">
+                        <button type="submit" class="btn btn-success font-weight-bold w-full sm:w-auto px-4" id="createWorkBtn">
                             <i class="fas fa-check-circle mr-1"></i> Create Work
                         </button>
                     </div>
@@ -401,20 +406,20 @@
                 part1Section.style.display = "block";
                 part2Section.style.display = "none";
 
-                tabBtnPart1.className = "btn btn-primary flex-fill mr-2 py-2 font-weight-bold";
-                tabBtnPart1.querySelector(".badge").className = "badge badge-light text-primary mr-1";
+                tabBtnPart1.className = "btn btn-primary flex-1 py-2 font-weight-bold";
+                tabBtnPart1.querySelector(".badge").className = "badge bg-white text-primary mr-1";
 
-                tabBtnPart2.className = "btn btn-outline-secondary flex-fill py-2 font-weight-bold";
-                tabBtnPart2.querySelector(".badge").className = "badge badge-secondary mr-1";
+                tabBtnPart2.className = "btn btn-outline-secondary flex-1 py-2 font-weight-bold";
+                tabBtnPart2.querySelector(".badge").className = "badge bg-secondary text-white mr-1";
             } else {
                 part1Section.style.display = "none";
                 part2Section.style.display = "block";
 
-                tabBtnPart2.className = "btn btn-primary flex-fill py-2 font-weight-bold";
-                tabBtnPart2.querySelector(".badge").className = "badge badge-light text-primary mr-1";
+                tabBtnPart2.className = "btn btn-primary flex-1 py-2 font-weight-bold";
+                tabBtnPart2.querySelector(".badge").className = "badge bg-white text-primary mr-1";
 
-                tabBtnPart1.className = "btn btn-outline-secondary flex-fill mr-2 py-2 font-weight-bold";
-                tabBtnPart1.querySelector(".badge").className = "badge badge-secondary mr-1";
+                tabBtnPart1.className = "btn btn-outline-secondary flex-1 py-2 font-weight-bold";
+                tabBtnPart1.querySelector(".badge").className = "badge bg-secondary text-white mr-1";
             }
         }
 

@@ -44,8 +44,8 @@ class WorkDashboardTest extends TestCase
         Work::factory()->create([
             'assignment_date' => $now,
             'status' => 'Reporting',
-            'payment_status' => 'Pending',
-            'delivery_status' => 'Pending',
+            'payment_status' => 'Payment Due',
+            'delivery_status' => 'Delivery Due',
             'invoice_amount' => 500.00,
             'billing_done_at' => $now,
             'reporting_started_at' => $now->copy()->subHours(2),

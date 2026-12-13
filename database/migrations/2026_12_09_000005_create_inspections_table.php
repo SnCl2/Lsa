@@ -11,13 +11,13 @@ return new class extends Migration {
             $table->id();
             $table->unsignedBigInteger('work_id');
             $table->unsignedBigInteger('created_by');
-            
+
             // Inspector & Applicant Details
             $table->string('bank_branch');
             $table->string('phone_no');
             $table->string('representative');
             $table->string('applicant_name');
-            
+
             // Property Address
             $table->string('address');
             $table->string('apartment_name')->nullable();
@@ -29,7 +29,7 @@ return new class extends Migration {
             $table->string('ward')->nullable();
             $table->string('district')->nullable();
             $table->string('authority')->nullable();
-            
+
             // Boundaries and Dimensions
             $fields = ['boundary_flat_actual', 'boundary_flat_deed', 'boundary_building_actual', 'boundary_building_deed',
                        'dimensions_flat_actual', 'dimensions_flat_deed'];
@@ -39,7 +39,7 @@ return new class extends Migration {
                     $table->string("{$field}_{$dir}")->nullable();
                 }
             }
-            
+
             // Flat Details
             $table->enum('property_type', ['Flat', 'Land & Building', 'Land', 'Factory', 'Garage', 'Shop']);
             $table->enum('nature_property', ['Residential', 'Commercial', 'Both']);
@@ -57,7 +57,7 @@ return new class extends Migration {
             $table->enum('occupied_by', ['Owner', 'Tenant', 'Vacant']);
             $table->string('year_of_occupancy')->nullable();
             $table->string('year_of_construction')->nullable();
-            
+
             // Utility Details
             $table->integer('light_points')->nullable();
             $table->integer('fan_points')->nullable();
@@ -69,7 +69,7 @@ return new class extends Migration {
             $table->enum('flooring_type', ['Mosaic', 'Tiles', 'Marble', 'Cement']);
             $table->string('window_type')->nullable();
             $table->enum('wiring_type', ['Surface', 'Concealed']);
-            
+
             // Nearest Locations
             $table->string('nearest_bus_stand_name')->nullable();
             $table->string('nearest_bus_stand_distance')->nullable();
@@ -78,21 +78,20 @@ return new class extends Migration {
             $table->string('nearest_landmark_name')->nullable();
             $table->string('nearest_landmark_distance')->nullable();
             $table->string('connected_road')->nullable();
-            
+
             // Additional Details
             $table->enum('plot_demarcated', ['Yes', 'No']);
             $table->text('plot_demarcated_description')->nullable();
             $table->string('wall_height')->nullable();
             $table->string('length')->nullable();
-            
+
             // Image Upload
             $table->json('uploaded_images')->nullable();
-            
+
             // Foreign Keys
             $table->foreign('work_id')->references('id')->on('works')->onDelete('cascade');
             $table->foreign('created_by')->references('id')->on('users')->onDelete('cascade');
-            
-            // Timestamps
+
             $table->timestamps();
         });
     }

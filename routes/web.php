@@ -92,16 +92,6 @@ Route::middleware(['auth'])->group(function () {
     Route::post('works/{work}/toggle-result', [WorkController::class, 'toggleResult'])->name('works.toggleResult');
     Route::post('works/{work}/toggle-hold', [WorkController::class, 'toggleHold'])->name('works.toggleHold');
     Route::post('works/{work}/upload-documents', [WorkController::class, 'documentUpload'])->name('works.uploadDocuments');
-    
-    // Debug route for testing password reset
-    Route::get('debug-password-reset/{user}', function($user) {
-        return response()->json([
-            'user_id' => $user,
-            'route_exists' => true,
-            'method' => 'POST',
-            'url' => route('users.reset-password', $user)
-        ]);
-    })->name('debug.password-reset');
 });
 
 Route::middleware(['auth'])->group(function () {
@@ -156,9 +146,14 @@ Route::middleware(['auth'])->group(function () {
 
 
 
-Route::get('/documents/create/{work_id}', [DocumentController::class, 'create'])->name('documents.create');
-Route::post('/documents/store/{work_id}', [DocumentController::class, 'store'])->name('documents.store');
-Route::delete('/documents/destroy/{id}', [DocumentController::class, 'destroy'])->name('documents.destroy');
+Route::middleware(['auth'])->group(function () {
+    // Documents are managed by the roles that see the upload button in works.index
+    Route::middleware('role:Super Admin,KKDA Admin,In-Charge,Reporter,Surveyor')->group(function () {
+        Route::get('/documents/create/{work_id}', [DocumentController::class, 'create'])->name('documents.create');
+        Route::post('/documents/store/{work_id}', [DocumentController::class, 'store'])->name('documents.store');
+        Route::delete('/documents/destroy/{id}', [DocumentController::class, 'destroy'])->name('documents.destroy');
+    });
+});
 
 
 

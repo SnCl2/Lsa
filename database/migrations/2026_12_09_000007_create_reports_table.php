@@ -5,19 +5,19 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration {
-    public function up(): void
+    public function up()
     {
         Schema::create('reports', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('work_id');
-            $table->json('data'); // JSON field for storing report data
-            $table->foreign('work_id')->references('id')->on('works')->onDelete('cascade');
-            // Foreign key to works table
+            $table->json('data')->nullable(); // JSON report payload (controllers write $report->data)
             $table->timestamps();
+
+            $table->foreign('work_id')->references('id')->on('works')->onDelete('cascade');
         });
     }
 
-    public function down(): void
+    public function down()
     {
         Schema::dropIfExists('reports');
     }

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-5" style="max-width: 1400px;">
+<div class="mx-auto max-w-7xl">
     <!-- Page Header -->
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-5">
         <div>
@@ -95,7 +95,7 @@
                             <th class="pl-4">User</th>
                             <th>Role(s)</th>
                             <th class="text-center">Login Access</th>
-                            <th class="pr-4 text-right">Actions</th>
+                            <th class="pr-4 text-end">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -183,70 +183,7 @@
 <div id="login-toast"></div>
 
 <style>
-/* Premium Aesthetic Variables & Base */
-:root {
-    --bg-light: #eef2f6;
-    --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
-}
-
-body {
-    background-color: var(--bg-light) !important;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-}
-
-.text-muted { color: #475569 !important; }
-
-/* Cards */
-.premium-card {
-    border-radius: 16px;
-    border: 1px solid #d1d5db !important;
-}
-
-/* Inputs & Filters */
-.premium-input-group .input-group-text { border-color: #d1d5db; }
-.premium-input-group .form-control { border-color: #d1d5db; box-shadow: none; }
-.premium-input-group .form-control:focus { border-color: #cbd5e1; background: #fff !important; }
-
-.premium-select { border-color: #d1d5db; box-shadow: none; border-radius: 6px; height: calc(1.5em + .75rem + 2px); }
-.premium-select:focus { border-color: #cbd5e1; background: #fff !important; }
-
-/* Data Table */
-.premium-table th {
-    text-transform: uppercase;
-    font-size: 0.75rem;
-    font-weight: 800;
-    letter-spacing: 0.05em;
-    color: #334155;
-    background-color: #f1f5f9;
-    border-top: none;
-    border-bottom: 2px solid #cbd5e1;
-    padding: 16px 12px;
-}
-.premium-table td {
-    padding: 16px 12px;
-    vertical-align: middle;
-    border-bottom: 1px solid #e2e8f0;
-    color: #1e293b;
-    font-weight: 500;
-}
-.table-row-animate { transition: background-color 0.2s ease; }
-.table-row-animate:hover { background-color: #f8fafc; }
-
-/* Badges & Colors */
-.premium-badge { padding: 6px 12px; border-radius: 20px; font-weight: 700; font-size: 0.75rem; }
-.bg-primary-soft { background-color: #cfe2ff; }
-.text-primary { color: #084298 !important; }
-.bg-secondary-soft { background-color: #e2e3e5; }
-.text-secondary { color: #41464b !important; }
-
-.bg-warning-soft { background-color: #fef3c7; }
-.text-warning { color: #b45309 !important; }
-
-.bg-danger-soft { background-color: #fee2e2; }
-.text-danger { color: #b91c1c !important; }
-
-.bg-purple-soft { background-color: #f3e8ff; }
-.text-purple { color: #7e22ce !important; }
+/* View-specific components not covered by global app.css */
 
 /* Avatars */
 .avatar-circle {

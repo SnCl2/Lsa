@@ -10,8 +10,13 @@
         </ul>
     </div>
 @endif
-<div class="container mt-5">
-    <h1 class="mb-4">Edit Work</h1>
+<div class="mx-auto max-w-7xl">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl mb-0">Edit Work</h2>
+        <a href="{{ route('works.index') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-arrow-left"></i> Back to Works
+        </a>
+    </div>
     <form action="{{ route('works.update', $work->id) }}" method="POST" enctype="multipart/form-data">
         @csrf
         @method('PUT')

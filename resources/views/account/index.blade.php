@@ -1,9 +1,9 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid mt-5" style="padding-left: 10px; padding-right: 10px;">
+<div class="mx-auto max-w-7xl">
     <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1 class="mb-0">Account & Billing</h1>
+        <h2 class="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl mb-0">Account & Billing</h2>
     </div>
 
     <!-- Tab navigation -->
@@ -36,11 +36,11 @@
     <div class="card mb-4 shadow-sm border-0">
         <div class="card-header bg-light border-0 py-3 d-flex justify-content-between align-items-center">
             <h5 class="mb-0 text-primary"><i class="fas fa-filter mr-2"></i> Advanced Filters</h5>
-            <button class="btn btn-sm btn-link text-muted" type="button" data-toggle="collapse" data-target="#filterCollapse">
-                <i class="fas fa-chevron-down"></i>
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#filterCollapse" aria-expanded="{{ request()->hasAny(['search','bank_branch','work_type','valuer','created_date_from','invoice_date_from','billing_date_from']) ? 'true' : 'false' }}" aria-controls="filterCollapse">
+                <i class="fas fa-chevron-down"></i> Toggle
             </button>
         </div>
-        <div id="filterCollapse" class="collapse show">
+        <div id="filterCollapse" class="collapse {{ request()->hasAny(['search','bank_branch','work_type','valuer','created_date_from','invoice_date_from','billing_date_from']) ? 'show' : '' }}">
             <div class="card-body">
                 <form method="GET" action="{{ route('account.index') }}">
                     <input type="hidden" name="tab" value="{{ $tab }}">
@@ -274,13 +274,6 @@
         </div>
     </div>
 </div>
-
-<style>
-.card { border: none; border-radius: 10px; }
-.card-header { border-radius: 10px 10px 0 0 !important; }
-.table th { font-weight: 600; }
-.badge { font-size: 0.75em; }
-</style>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

@@ -1,40 +1,75 @@
 @extends('layouts.app')
 
+@php
+    $user = auth()->user();
+    $isSuperOrKkda = $user->roles->contains('name', 'Super Admin') || $user->roles->contains('name', 'KKDA Admin');
+    $isBankBranch = $user->roles->contains('name', 'Bank Branch');
+    $holdButtonLabel = $isSuperOrKkda ? 'Hold Works' : 'My Hold Works';
+    $holdBadgeCount = isset($holdCount) ? $holdCount : (
+        $isSuperOrKkda 
+            ? \App\Models\Work::where('is_hold', 1)->count()
+            : \App\Models\Work::where('is_hold', 1)->where(function($q) use ($user) {
+                if ($user->roles->contains('name', 'Bank Branch')) {
+                    $q->where('bank_branch', $user->id);
+                } else {
+                    $q->where('created_by', $user->id)
+                      ->orWhere('assignee_surveyor', $user->id)
+                      ->orWhere('assignee_reporter', $user->id)
+                      ->orWhere('assignee_checker', $user->id)
+                      ->orWhere('assignee_delivery', $user->id);
+                }
+            })->count()
+    );
+@endphp
+
+@section('header', $pageTitle ?? 'Work Management')
+@section('subheader', 'Track, filter, and manage all loan valuation works.')
+
+@section('header_actions')
+    <a href="{{ route('works.hold') }}" class="btn btn-sm {{ request()->routeIs('works.hold') ? 'btn-danger' : 'btn-outline-danger' }}" title="{{ $isSuperOrKkda ? 'View all works on hold in the system' : 'View all works on hold where you are assigned' }}">
+        <i class="fas fa-pause-circle"></i> {{ $holdButtonLabel }}
+        <span class="badge bg-danger ms-1">{{ $holdBadgeCount }}</span>
+    </a>
+    @if($isSuperOrKkda || $user->roles->contains('name', 'In-Charge'))
+        <a href="{{ route('works.create') }}" class="btn btn-primary btn-sm">
+            <i class="fas fa-plus"></i> Create New Work
+        </a>
+    @endif
+@endsection
+
 @section('content')
-<div class="container-fluid mt-5" style="padding-left: 10px; padding-right: 10px;">
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap" style="gap: 10px;">
-        <h1 class="mb-0">{{ $pageTitle ?? 'Work Management' }}</h1>
-        <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
-            @php
-                $user = auth()->user();
-                $isSuperOrKkda = $user->roles->contains('name', 'Super Admin') || $user->roles->contains('name', 'KKDA Admin');
-                $holdButtonLabel = $isSuperOrKkda ? 'View All Hold Works' : 'View My Assigned Hold Works';
-                $holdBadgeCount = isset($holdCount) ? $holdCount : (
-                    $isSuperOrKkda 
-                        ? \App\Models\Work::where('is_hold', 1)->count()
-                        : \App\Models\Work::where('is_hold', 1)->where(function($q) use ($user) {
-                            if ($user->roles->contains('name', 'Bank Branch')) {
-                                $q->where('bank_branch', $user->id);
-                            } else {
-                                $q->where('created_by', $user->id)
-                                  ->orWhere('assignee_surveyor', $user->id)
-                                  ->orWhere('assignee_reporter', $user->id)
-                                  ->orWhere('assignee_checker', $user->id)
-                                  ->orWhere('assignee_delivery', $user->id);
-                            }
-                        })->count()
-                );
-            @endphp
-            <a href="{{ route('works.hold') }}" class="btn {{ request()->routeIs('works.hold') ? 'btn-danger' : 'btn-outline-danger' }}" title="{{ $isSuperOrKkda ? 'View all works on hold in the system' : 'View all works on hold where you are assigned' }}">
-                <i class="fas fa-pause-circle"></i> {{ $holdButtonLabel }}
-                <span class="badge badge-light ml-1">{{ $holdBadgeCount }}</span>
+@php
+    $currentRouteName = request()->route()?->getName() ?? 'works.index';
+    $filterRoute = 'works.index';
+    if ($currentRouteName === 'works.reporter') $filterRoute = 'works.reporter';
+    elseif ($currentRouteName === 'works.surveyor') $filterRoute = 'works.surveyor';
+    elseif ($currentRouteName === 'works.checking') $filterRoute = 'works.checking';
+    elseif ($currentRouteName === 'works.delivery') $filterRoute = 'works.delivery';
+    elseif ($currentRouteName === 'works.bankBranch') $filterRoute = 'works.bankBranch';
+    elseif ($currentRouteName === 'works.myWorks') $filterRoute = 'works.myWorks';
+    elseif ($currentRouteName === 'works.hold') $filterRoute = 'works.hold';
+
+    $filterKeys = [
+        'search', 'status', 'bank_branch', 'bank_name', 'project_name',
+        'work_type', 'payment_status', 'delivery_status', 'is_printed', 'result',
+        'is_hold', 'valuer', 'source', 'created_date_from', 'created_date_to',
+        'report_submit_date_from', 'report_submit_date_to'
+    ];
+    $activeFilterCount = collect($filterKeys)->filter(fn($k) => request()->filled($k))->count();
+@endphp
+
+<div class="mx-auto max-w-7xl space-y-4" x-data="{ filterDrawerOpen: false }" @keydown.escape.window="filterDrawerOpen = false">
+    <!-- Mobile quick actions -->
+    <div class="flex flex-wrap gap-2 sm:hidden">
+        <a href="{{ route('works.hold') }}" class="btn btn-sm flex-1 {{ request()->routeIs('works.hold') ? 'btn-danger' : 'btn-outline-danger' }}">
+            <i class="fas fa-pause-circle"></i> {{ $holdButtonLabel }}
+            <span class="badge bg-danger ms-1">{{ $holdBadgeCount }}</span>
+        </a>
+        @if($isSuperOrKkda || $user->roles->contains('name', 'In-Charge'))
+            <a href="{{ route('works.create') }}" class="btn btn-primary btn-sm flex-1">
+                <i class="fas fa-plus"></i> Create Work
             </a>
-            @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'In-Charge'))
-            <a href="{{ route('works.create') }}" class="btn btn-primary">
-                <i class="fas fa-plus"></i> Create New Work
-            </a>
-            @endif
-        </div>
+        @endif
     </div>
     
     @if(request('bank_name'))
@@ -97,11 +132,52 @@
     </div>
     @endif
     
-    @if(!auth()->user()->roles->contains('name', 'Bank Branch'))
-    <!-- Status Navigation Buttons -->
-    <div class="card mb-4 shadow-sm">
-        <div class="card-body p-3">
-            <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+    <!-- Unified Workspace Card -->
+    <div class="card shadow-sm overflow-hidden">
+        <!-- Card Toolbar -->
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-2">
+                <h5 class="mb-0 font-weight-bold text-slate-900">
+                    <i class="fas fa-list text-[color:var(--saas-primary)] mr-1"></i> Work Entries
+                </h5>
+                <span class="badge bg-primary">{{ $works->total() }} Total</span>
+            </div>
+
+            @if(!$isBankBranch)
+            <div class="d-flex flex-wrap align-items-center gap-2 w-full sm:w-auto">
+                <form method="GET" action="{{ route($filterRoute) }}" class="d-flex align-items-center gap-1.5 m-0 flex-1 sm:flex-initial">
+                    @foreach(request()->except(['search', 'page']) as $qKey => $qVal)
+                        @if(is_scalar($qVal) && $qVal !== '')
+                            <input type="hidden" name="{{ $qKey }}" value="{{ $qVal }}">
+                        @endif
+                    @endforeach
+                    <input type="text" name="search" class="form-control form-control-sm flex-1 sm:w-56"
+                           placeholder="Search applicant, ID, project..." value="{{ request('search') }}">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm" title="Search">
+                        <i class="fas fa-search"></i>
+                    </button>
+                </form>
+
+                <button type="button" @click="filterDrawerOpen = true" class="btn btn-outline-secondary btn-sm">
+                    <i class="fas fa-sliders-h text-[color:var(--saas-primary)]"></i> Filters
+                    @if($activeFilterCount > 0)
+                        <span class="badge bg-primary ms-1">{{ $activeFilterCount }}</span>
+                    @endif
+                </button>
+
+                @if($isSuperOrKkda)
+                    <button type="button" class="btn btn-success btn-sm" id="export-csv-btn">
+                        <i class="fas fa-file-csv"></i> Export CSV
+                    </button>
+                @endif
+            </div>
+            @endif
+        </div>
+
+        @if(!$isBankBranch)
+        <!-- Status & Result Filter Strip -->
+        <div class="border-b border-slate-200 bg-white px-4 py-3">
+            <div class="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-2 pb-1 sm:pb-0">
                 @php
                     $statusCounts = isset($statusCounts) ? $statusCounts : [];
                     $resultCounts = isset($resultCounts) ? $resultCounts : [];
@@ -113,404 +189,88 @@
                         'bank_name' => request('bank_name'),
                         'project_name' => request('project_name'),
                     ]);
-                    $currentRouteName = request()->route()?->getName() ?? 'works.index';
-                    // Determine the correct route for filtering based on current route
-                    $statusRoute = 'works.index'; // default
-                    if ($currentRouteName === 'works.reporter') {
-                        $statusRoute = 'works.reporter';
-                    } elseif ($currentRouteName === 'works.surveyor') {
-                        $statusRoute = 'works.surveyor';
-                    } elseif ($currentRouteName === 'works.checking') {
-                        $statusRoute = 'works.checking';
-                    } elseif ($currentRouteName === 'works.delivery') {
-                        $statusRoute = 'works.delivery';
-                    } elseif ($currentRouteName === 'works.bankBranch') {
-                        $statusRoute = 'works.bankBranch';
-                    } elseif ($currentRouteName === 'works.myWorks') {
-                        $statusRoute = 'works.myWorks';
-                    } elseif ($currentRouteName === 'works.hold') {
-                        $statusRoute = 'works.hold';
-                    }
+                    $statusRoute = $filterRoute;
                 @endphp
                 <a href="{{ route($statusRoute, $filterParams) }}" 
                    class="btn btn-sm {{ !$currentStatus && !$currentResult && $currentIsHold === null && !request()->routeIs('works.hold') ? 'btn-primary' : 'btn-outline-secondary' }}">
-                    <i class="fas fa-list"></i> All Works
-                    <span class="badge badge-light ml-2">{{ $works->total() }}</span>
+                    All Works <span class="badge bg-secondary ms-1">{{ $works->total() }}</span>
                 </a>
                 <a href="{{ route($statusRoute, array_merge($filterParams, ['status' => 'New File'])) }}" 
                    class="btn btn-sm {{ $currentStatus == 'New File' ? 'btn-primary' : 'btn-outline-primary' }}">
-                    <i class="fas fa-file"></i> New File
-                    <span class="badge badge-light ml-2">{{ $statusCounts['New File'] ?? 0 }}</span>
+                    New File <span class="badge bg-primary ms-1">{{ $statusCounts['New File'] ?? 0 }}</span>
                 </a>
                 <a href="{{ route($statusRoute, array_merge($filterParams, ['status' => 'Surveying'])) }}" 
                    class="btn btn-sm {{ $currentStatus == 'Surveying' ? 'btn-info' : 'btn-outline-info' }}">
-                    <i class="fas fa-search"></i> Surveying
-                    <span class="badge badge-light ml-2">{{ $statusCounts['Surveying'] ?? 0 }}</span>
+                    Surveying <span class="badge bg-info ms-1">{{ $statusCounts['Surveying'] ?? 0 }}</span>
                 </a>
                 <a href="{{ route($statusRoute, array_merge($filterParams, ['status' => 'Reporting'])) }}" 
                    class="btn btn-sm {{ $currentStatus == 'Reporting' ? 'btn-warning' : 'btn-outline-warning' }}">
-                    <i class="fas fa-file-alt"></i> Reporting
-                    <span class="badge badge-light ml-2">{{ $statusCounts['Reporting'] ?? 0 }}</span>
+                    Reporting <span class="badge bg-warning ms-1">{{ $statusCounts['Reporting'] ?? 0 }}</span>
                 </a>
                 <a href="{{ route($statusRoute, array_merge($filterParams, ['status' => 'Checking'])) }}" 
                    class="btn btn-sm {{ $currentStatus == 'Checking' ? 'btn-secondary' : 'btn-outline-secondary' }}">
-                    <i class="fas fa-check-circle"></i> Checking
-                    <span class="badge badge-light ml-2">{{ $statusCounts['Checking'] ?? 0 }}</span>
+                    Checking <span class="badge bg-secondary ms-1">{{ $statusCounts['Checking'] ?? 0 }}</span>
                 </a>
                 <a href="{{ route($statusRoute, array_merge($filterParams, ['is_printed' => '0'])) }}" 
                    class="btn btn-sm {{ request('is_printed') === '0' && !$currentStatus && !$currentResult ? 'btn-warning' : 'btn-outline-warning' }}">
-                    <i class="fas fa-clock"></i> Pending Printing
-                    <span class="badge badge-light ml-2">{{ $pendingPrintCount ?? 0 }}</span>
+                    Pending Printing <span class="badge bg-warning ms-1">{{ $pendingPrintCount ?? 0 }}</span>
                 </a>
                 <a href="{{ route($statusRoute, array_merge($filterParams, ['status' => 'Printing'])) }}" 
                    class="btn btn-sm {{ $currentStatus == 'Printing' ? 'btn-warning' : 'btn-outline-warning' }}">
-                    <i class="fas fa-print"></i> Printing
-                    <span class="badge badge-light ml-2">{{ $statusCounts['Printing'] ?? 0 }}</span>
+                    Printing <span class="badge bg-warning ms-1">{{ $statusCounts['Printing'] ?? 0 }}</span>
                 </a>
                 <a href="{{ route($statusRoute, array_merge($filterParams, ['status' => 'Completed'])) }}" 
                    class="btn btn-sm {{ $currentStatus == 'Completed' ? 'btn-success' : 'btn-outline-success' }}">
-                    <i class="fas fa-check-double"></i> Completed
-                    <span class="badge badge-light ml-2">{{ $statusCounts['Completed'] ?? 0 }}</span>
+                    Completed <span class="badge bg-success ms-1">{{ $statusCounts['Completed'] ?? 0 }}</span>
                 </a>
                 <a href="{{ route('works.hold', $filterParams) }}" 
-                   class="btn btn-sm {{ request()->routeIs('works.hold') || $currentIsHold === '1' ? 'btn-danger' : 'btn-outline-danger' }}"
-                   title="{{ $isSuperOrKkda ? 'View all works on hold' : 'View all hold works where you are assigned' }}">
-                    <i class="fas fa-pause"></i> {{ $isSuperOrKkda ? 'All Hold Works' : 'My Hold Works' }}
-                    <span class="badge badge-light ml-2">{{ $holdBadgeCount }}</span>
+                   class="btn btn-sm {{ request()->routeIs('works.hold') || $currentIsHold === '1' ? 'btn-danger' : 'btn-outline-danger' }}">
+                    {{ $isSuperOrKkda ? 'All Hold' : 'My Hold' }} <span class="badge bg-danger ms-1">{{ $holdBadgeCount }}</span>
                 </a>
                 <a href="{{ route($statusRoute, array_merge($filterParams, ['status' => 'Canceled'])) }}" 
                    class="btn btn-sm {{ $currentStatus == 'Canceled' ? 'btn-dark' : 'btn-outline-dark' }}">
-                    <i class="fas fa-times-circle"></i> Canceled
-                    <span class="badge badge-light ml-2">{{ $statusCounts['Canceled'] ?? 0 }}</span>
+                    Canceled <span class="badge bg-secondary ms-1">{{ $statusCounts['Canceled'] ?? 0 }}</span>
                 </a>
-                
-                <!-- Result Filter Buttons -->
-                <span style="border-left: 2px solid #dee2e6; height: 30px; margin: 0 8px; display: inline-block; vertical-align: middle;"></span>
+
+                <span class="mx-1 h-5 border-l border-slate-300"></span>
+
                 <a href="{{ route($statusRoute, array_merge($filterParams, ['result' => 'Positive'])) }}" 
                    class="btn btn-sm {{ $currentResult == 'Positive' ? 'btn-success' : 'btn-outline-success' }}">
-                    <i class="fas fa-check-circle"></i> Positive
-                    <span class="badge badge-light ml-2">{{ ($resultCounts['Positive'] ?? 0) + ($resultCounts['+ve'] ?? 0) }}</span>
+                    Positive <span class="badge bg-success ms-1">{{ ($resultCounts['Positive'] ?? 0) + ($resultCounts['+ve'] ?? 0) }}</span>
                 </a>
                 <a href="{{ route($statusRoute, array_merge($filterParams, ['result' => 'Negative'])) }}" 
                    class="btn btn-sm {{ $currentResult == 'Negative' ? 'btn-danger' : 'btn-outline-danger' }}">
-                    <i class="fas fa-times-circle"></i> Negative
-                    <span class="badge badge-light ml-2">{{ ($resultCounts['Negative'] ?? 0) + ($resultCounts['-ve'] ?? 0) }}</span>
+                    Negative <span class="badge bg-danger ms-1">{{ ($resultCounts['Negative'] ?? 0) + ($resultCounts['-ve'] ?? 0) }}</span>
                 </a>
                 <a href="{{ route($statusRoute, array_merge($filterParams, ['result' => 'Return'])) }}" 
                    class="btn btn-sm {{ $currentResult == 'Return' ? 'btn-warning' : 'btn-outline-warning' }}">
-                    <i class="fas fa-undo"></i> Return
-                    <span class="badge badge-light ml-2">{{ $resultCounts['Return'] ?? 0 }}</span>
+                    Return <span class="badge bg-warning ms-1">{{ $resultCounts['Return'] ?? 0 }}</span>
                 </a>
             </div>
         </div>
-    </div>
-    @endif
-    
-    @if(!auth()->user()->roles->contains('name', 'Bank Branch'))
-    <!-- Filters Card -->
-    <div class="card mb-4 shadow-sm">
-        <div class="card-header bg-light">
-            <h5 class="mb-0">
-                <i class="fas fa-filter"></i> Filters & Search
-            </h5>
-        </div>
-        <div class="card-body">
-            @php
-                $currentRouteName = request()->route()?->getName() ?? 'works.index';
-                // Determine the correct route for filtering based on current route
-                $filterRoute = 'works.index'; // default
-                if ($currentRouteName === 'works.reporter') {
-                    $filterRoute = 'works.reporter';
-                } elseif ($currentRouteName === 'works.surveyor') {
-                    $filterRoute = 'works.surveyor';
-                } elseif ($currentRouteName === 'works.checking') {
-                    $filterRoute = 'works.checking';
-                } elseif ($currentRouteName === 'works.delivery') {
-                    $filterRoute = 'works.delivery';
-                } elseif ($currentRouteName === 'works.bankBranch') {
-                    $filterRoute = 'works.bankBranch';
-                } elseif ($currentRouteName === 'works.myWorks') {
-                    $filterRoute = 'works.myWorks';
-                } elseif ($currentRouteName === 'works.hold') {
-                    $filterRoute = 'works.hold';
-                }
-            @endphp
-            <form method="GET" action="{{ route($filterRoute) }}" class="filter-form">
-                <!-- Search Row -->
-                <div class="row mb-3">
-                    <div class="col-md-8">
-                        <div class="input-group">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text">
-                                    <i class="fas fa-search"></i>
-                                </span>
-                            </div>
-                            <input type="text" name="search" class="form-control form-control-lg" 
-                                   placeholder="Search Applicant, Project, Status, Custom ID, or Assignment Date..." 
-                                   value="{{ request('search') }}">
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="btn-group w-100" role="group">
-                            <button type="submit" class="btn btn-primary">
-                                <i class="fas fa-search"></i> Filter
-                            </button>
-                            <a href="{{ route($filterRoute) }}" class="btn btn-outline-secondary">
-                                <i class="fas fa-redo"></i> Reset
-                            </a>
-                            @if(auth()->user()->roles->contains('name', 'Super Admin') || 
-                                auth()->user()->roles->contains('name', 'KKDA Admin'))
-                            <button type="button" class="btn btn-success" id="export-csv-btn">
-                                <i class="fas fa-file-csv"></i> Export CSV
-                            </button>
-                            @endif
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- Filter Grid -->
-                <div class="row">
-                    <!-- Status Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-tasks text-primary"></i> Status
-                        </label>
-                        <select class="form-control" name="status">
-                            <option value="">All Statuses</option>
-                            <option value="New File" {{ request('status') == 'New File' ? 'selected' : '' }}>📄 New File</option>
-                            <option value="Surveying" {{ request('status') == 'Surveying' ? 'selected' : '' }}>🔍 Surveying</option>
-                            <option value="Reporting" {{ request('status') == 'Reporting' ? 'selected' : '' }}>📝 Reporting</option>
-                            <option value="Checking" {{ request('status') == 'Checking' ? 'selected' : '' }}>✅ Checking</option>
-                            <option value="Printing" {{ request('status') == 'Printing' ? 'selected' : '' }}>🖨️ Printing</option>
-                            <option value="Completed" {{ request('status') == 'Completed' ? 'selected' : '' }}>🎉 Completed</option>
-                        </select>
-                    </div>
-                    
-                    <!-- Bank Branch Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-university text-info"></i> Bank Branch
-                        </label>
-                        <select class="form-control" id="bank_branch" name="bank_branch">
-                            <option value="">All Bank Branches</option>
-                            @foreach($usersByRole['Bank Branch'] as $id => $name)
-                                 <option value="{{ $id }}" {{ (string)request('bank_branch') === (string)$id ? 'selected' : '' }}>{{ $name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+        @endif
 
-                    <!-- Bank Name Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-landmark text-primary"></i> Bank Name
-                        </label>
-                        <select class="form-control" id="bank_name" name="bank_name">
-                            <option value="">All Bank Names</option>
-                            @php
-                                $bNamesList = $bankNames ?? \App\Models\BankName::orderBy('name')->pluck('name');
-                            @endphp
-                            @foreach($bNamesList as $bName)
-                                 <option value="{{ $bName }}" {{ request('bank_name') === $bName ? 'selected' : '' }}>{{ $bName }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <!-- Project Name Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-building text-success"></i> Project Name
-                        </label>
-                        <select class="form-control" id="project_name" name="project_name">
-                            <option value="">All Project Names</option>
-                            @php
-                                $pNamesList = $projectNames ?? \App\Models\ProjectName::orderBy('name')->pluck('name');
-                            @endphp
-                            @foreach($pNamesList as $pName)
-                                 <option value="{{ $pName }}" {{ request('project_name') === $pName ? 'selected' : '' }}>{{ $pName }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    
-                    <!-- Work Type Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-briefcase text-warning"></i> Work Type
-                        </label>
-                        <select class="form-control" name="work_type">
-                            <option value="">All Work Types</option>
-                            <option value="Valuation" {{ request('work_type') == 'Valuation' ? 'selected' : '' }}>🏠 Valuation</option>
-                            <option value="Fair Rent Valuation" {{ request('work_type') == 'Fair Rent Valuation' ? 'selected' : '' }}>💰 Fair Rent Valuation</option>
-                            <option value="Estimate" {{ request('work_type') == 'Estimate' ? 'selected' : '' }}>📊 Estimate</option>
-                            <option value="Completion Certificate" {{ request('work_type') == 'Completion Certificate' ? 'selected' : '' }}>📋 Completion Certificate</option>
-                            <option value="Vetting" {{ request('work_type') == 'Vetting' ? 'selected' : '' }}>🔍 Vetting</option>
-                        </select>
-                    </div>
-                    
-                    <!-- Payment Status Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-credit-card text-success"></i> Payment Status
-                        </label>
-                        <select class="form-control" name="payment_status">
-                            <option value="">All Payment Statuses</option>
-                            <option value="Payment Due" {{ request('payment_status') == 'Payment Due' ? 'selected' : '' }}>💰 Payment Due</option>
-                            <option value="Paid" {{ request('payment_status') == 'Paid' ? 'selected' : '' }}>✅ Paid</option>
-                        </select>
-                    </div>
-                    
-                    <!-- Delivery Status Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-truck text-primary"></i> Delivery Status
-                        </label>
-                        <select class="form-control" name="delivery_status">
-                            <option value="">All Delivery Statuses</option>
-                            <option value="Delivery Due" {{ request('delivery_status') == 'Delivery Due' ? 'selected' : '' }}>📦 Delivery Due</option>
-                            <option value="Delivery Done" {{ request('delivery_status') == 'Delivery Done' ? 'selected' : '' }}>✅ Delivery Done</option>
-                        </select>
-                    </div>
-
-                    <!-- Print Status Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-print text-info"></i> Print Status
-                        </label>
-                        <select class="form-control" name="is_printed">
-                            <option value="">All Print Statuses</option>
-                            <option value="1" {{ request('is_printed') == '1' ? 'selected' : '' }}>🖨️ Printed</option>
-                            <option value="0" {{ request('is_printed') == '0' ? 'selected' : '' }}>📄 Not Printed</option>
-                        </select>
-                    </div>
-
-                    <!-- Result Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-check-circle text-success"></i> Result
-                        </label>
-                        <select class="form-control" name="result">
-                            <option value="">All Results</option>
-                            <option value="Positive" {{ request('result') == 'Positive' ? 'selected' : '' }}>✅ Positive</option>
-                            <option value="Negative" {{ request('result') == 'Negative' ? 'selected' : '' }}>❌ Negative</option>
-                            <option value="Canceled" {{ request('result') == 'Canceled' ? 'selected' : '' }}>🚫 Canceled</option>
-                            <option value="Return" {{ request('result') == 'Return' ? 'selected' : '' }}>↩️ Return</option>
-                        </select>
-                    </div>
-
-                    <!-- Hold Status Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-pause-circle text-danger"></i> Hold Status
-                        </label>
-                        <select class="form-control" name="is_hold">
-                            <option value="">All (Hold & Active)</option>
-                            <option value="1" {{ request('is_hold') === '1' ? 'selected' : '' }}>⏸️ On Hold</option>
-                            <option value="0" {{ request('is_hold') === '0' ? 'selected' : '' }}>▶️ Not on Hold</option>
-                        </select>
-                    </div>
-
-                    <!-- Valuer Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-user-tie text-primary"></i> Valuer
-                        </label>
-                        <select class="form-control" name="valuer">
-                            <option value="">All Valuers</option>
-                            <option value="a" {{ request('valuer') == 'a' ? 'selected' : '' }}>A</option>
-                            <option value="b" {{ request('valuer') == 'b' ? 'selected' : '' }}>B</option>
-                            <option value="c" {{ request('valuer') == 'c' ? 'selected' : '' }}>C</option>
-                            <option value="d" {{ request('valuer') == 'd' ? 'selected' : '' }}>D</option>
-                        </select>
-                    </div>
-
-                    <!-- Source Filter -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-share-alt text-secondary"></i> Source
-                        </label>
-                        <input type="text" class="form-control" name="source" id="source" list="source_filter_list" placeholder="Search by Source" value="{{ request('source') }}" autocomplete="off">
-                        <datalist id="source_filter_list">
-                            @php
-                                $sourcesFilterList = $sources ?? \App\Models\Source::orderBy('name')->pluck('name');
-                            @endphp
-                            @foreach($sourcesFilterList as $sName)
-                                <option value="{{ $sName }}">{{ $sName }}</option>
-                            @endforeach
-                        </datalist>
-                    </div>
-
-                    <!-- Created Date From -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-calendar-alt text-dark"></i> Created Date (From)
-                        </label>
-                        <input type="date" class="form-control" name="created_date_from" value="{{ request('created_date_from') }}">
-                    </div>
-
-                    <!-- Created Date To -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-calendar-check text-dark"></i> Created Date (To)
-                        </label>
-                        <input type="date" class="form-control" name="created_date_to" value="{{ request('created_date_to') }}">
-                    </div>
-
-                    <!-- Report Submit Date From -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-file-export text-info"></i> Report Submit Date (From)
-                        </label>
-                        <input type="date" class="form-control" name="report_submit_date_from" value="{{ request('report_submit_date_from') }}">
-                    </div>
-
-                    <!-- Report Submit Date To -->
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label">
-                            <i class="fas fa-file-export text-info"></i> Report Submit Date (To)
-                        </label>
-                        <input type="date" class="form-control" name="report_submit_date_to" value="{{ request('report_submit_date_to') }}">
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-    @endif
-    
-        
-    <!-- Results Card -->
-    <div class="card shadow-sm">
-        <div class="card-header bg-primary text-white">
-            <h5 class="mb-0">
-                <i class="fas fa-list"></i> Work Entries
-                <span class="badge badge-light ml-2">{{ $works->total() }} Total</span>
-            </h5>
-        </div>
         <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover mb-0">
-                    <thead class="thead-dark">
+            <div class="table-responsive works-table-wrap">
+                <table class="table table-hover align-middle mb-0" style="font-size: 0.8125rem;">
+                    <thead>
                     <tr>
-                        <th>Date / Assignment Date</th>
-                        <th>ID / Custom ID</th>
-                        <th>Contact Name</th>
-                        <th>Contact Number</th>
-                        <th>Bank / Branch</th>
-                        <th>Loan Amount</th>
-                        <th>Valuation Values</th>
-                        <th>Work Type</th>
+                        <th style="min-width: 115px;">Work / Dates</th>
+                        <th style="min-width: 165px;">Applicant</th>
+                        <th style="min-width: 160px;">Bank &amp; Financials</th>
                         @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin'))
-                        <th>Assigned Users</th>
-                        
+                        <th style="min-width: 150px;">Type &amp; Team</th>
+                        @else
+                        <th style="min-width: 120px;">Work Type</th>
                         @endif
-                        <th>Status</th>
-                        <th>Printed</th>
-                        <th>VDN</th>
+                        <th style="min-width: 195px;">Workflow &amp; Status</th>
+                        <th style="min-width: 105px;">Checks</th>
                         @if(!auth()->user()->roles->contains('name', 'Bank Branch'))
-                        <th>Actions</th>
+                        <th class="text-end" style="min-width: 100px;">Actions</th>
                         @endif
                     </tr>
                 </thead>
                 <tbody>
-                    
                     @foreach($works as $work)
                     @php
                         $statusColors = [
@@ -524,286 +284,266 @@
                             'Canceled' => 'table-dark',
                         ];
                         $rowClass = $statusColors[$work->status] ?? '';
+                        $assignedDateFormatted = 'N/A';
+                        if ($work->assignment_date) {
+                            if (is_string($work->assignment_date)) {
+                                try {
+                                    $assignedDateFormatted = \Carbon\Carbon::parse($work->assignment_date)->format('d/m/Y');
+                                } catch (\Exception $e) {
+                                    $assignedDateFormatted = $work->assignment_date;
+                                }
+                            } else {
+                                $assignedDateFormatted = $work->assignment_date->format('d/m/Y');
+                            }
+                        }
                     @endphp
                     <tr class="{{ $rowClass }}">
+                        <!-- 1. Work / Dates -->
                         <td>
-                            <strong>Created:</strong> {{ $work->created_at->format('d/m/Y H:i') }}<br>
-                            @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin'))
-                            <strong>Assignment:</strong> 
-                            @if($work->assignment_date)
-                                @if(is_string($work->assignment_date))
-                                    @php
-                                        try {
-                                            $date = \Carbon\Carbon::parse($work->assignment_date);
-                                            echo $date->format('d/m/Y');
-                                        } catch (\Exception $e) {
-                                            echo $work->assignment_date;
-                                        }
-                                    @endphp
-                                @else
-                                    {{ $work->assignment_date->format('d/m/Y') }}
+                            <div class="font-weight-bold text-dark">
+                                <strong>ID:</strong> {{ $work->id }}
+                                @if($work->custom_id)
+                                    <span class="badge badge-light border text-secondary ml-1">{{ $work->custom_id }}</span>
                                 @endif
-                            @else
-                                N/A
-                            @endif
-                            @endif
-                        </td>
-                        <td>
-                            <strong>ID:</strong> {{ $work->id }}<br>
-                            <strong>Custom ID:</strong> {{ $work->custom_id ?? 'N/A' }}
-                        </td>
-                        <td>
-                            <div class="font-weight-bold text-dark">{{ $work->name_of_applicant }}</div>
-                            @if($work->project_name)
-                                <div class="mt-1">
-                                    <span class="badge badge-light border text-secondary" title="Project Name">
-                                        <i class="fas fa-building text-info mr-1"></i>{{ $work->project_name }}
-                                    </span>
-                                </div>
-                            @endif
-                            @if($work->source)
-                                <div class="mt-1">
-                                    <a href="{{ route('works.index', ['source' => $work->source]) }}" class="badge badge-light border text-secondary text-decoration-none" title="Source: {{ $work->source }}">
-                                        <i class="fas fa-share-alt text-primary mr-1"></i>{{ $work->source }}
-                                    </a>
-                                </div>
-                            @endif
-                            @if($work->remarks)
-                                <small class="text-muted d-block mt-1"><strong>Remarks:</strong> {{ $work->remarks }}</small>
-                            @endif
-                        </td>
-                        <td>{{ $work->number_of_applicants }}</td>
-                        <td>
-                            @if($work->bank_name)
-                                <div class="font-weight-bold text-dark">
-                                    <i class="fas fa-university text-primary mr-1" style="font-size: 0.85rem;"></i>{{ $work->bank_name }}
-                                </div>
-                            @endif
-                            <div class="{{ $work->bank_name ? 'small text-muted' : '' }}">
-                                {{ $work->bankBranch?->name ?? ($work->bank_name ? 'No branch assigned' : 'N/A') }}
+                            </div>
+                            <div class="text-muted mt-1" style="font-size: 0.74rem; line-height: 1.35;">
+                                <div><i class="far fa-clock mr-1"></i>{{ $work->created_at->format('d/m/y H:i') }}</div>
+                                @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin'))
+                                    <div><i class="far fa-calendar-check mr-1"></i>{{ $assignedDateFormatted }}</div>
+                                @endif
                             </div>
                         </td>
-                        <td>{{ $work->loan_amount_requested }}</td>
+
+                        <!-- 2. Applicant -->
                         <td>
-                            <div class="small"><strong>FMV:</strong> {{ $work->actual_value !== null ? number_format($work->actual_value, 2) : '—' }}</div>
-                            <div class="small"><strong>RV:</strong> {{ $work->realised_value !== null ? number_format($work->realised_value, 2) : '—' }}</div>
-                            <div class="small"><strong>DV:</strong> {{ $work->fair_market_value !== null ? number_format($work->fair_market_value, 2) : '—' }}</div>
+                            <div class="font-weight-bold text-dark">{{ $work->name_of_applicant }}</div>
+                            @if($work->number_of_applicants)
+                                <div class="text-muted" style="font-size: 0.75rem;">
+                                    <i class="fas fa-phone-alt mr-1 opacity-75"></i>{{ $work->number_of_applicants }}
+                                </div>
+                            @endif
+                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                @if($work->project_name)
+                                    <span class="badge badge-light border text-secondary" title="Project: {{ $work->project_name }}" style="font-size: 0.68rem;">
+                                        <i class="fas fa-building text-info mr-1"></i>{{ \Illuminate\Support\Str::limit($work->project_name, 18) }}
+                                    </span>
+                                @endif
+                                @if($work->source)
+                                    <a href="{{ route('works.index', ['source' => $work->source]) }}" class="badge badge-light border text-secondary" title="Source: {{ $work->source }}" style="font-size: 0.68rem;">
+                                        <i class="fas fa-share-alt text-primary mr-1"></i>{{ \Illuminate\Support\Str::limit($work->source, 14) }}
+                                    </a>
+                                @endif
+                            </div>
+                            @if($work->remarks)
+                                <small class="text-muted d-block mt-1 text-truncate" style="max-width: 190px;" title="{{ $work->remarks }}">
+                                    {{ $work->remarks }}
+                                </small>
+                            @endif
                         </td>
-                        <td>{{ $work->work_type }} <br>{{ $work->inspection->property_type ?? 'N/A'}} </td>
-                        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin'))
+
+                        <!-- 3. Bank & Financials -->
                         <td>
-                            <strong>In-Charge:</strong> {{ $work->creator?->name ?? 'N/A' }}<br>
-                            <strong>Surveyor:</strong> {{ $work->surveyor?->name ?? 'N/A' }}<br>
-                            <strong>Reporter:</strong> {{ $work->reporter?->name ?? 'N/A' }}<br>
-                            <strong>Checker:</strong> {{ $work->checker?->name ?? 'N/A' }}<br>
-                            <strong>Delivery:</strong> {{ $work->deliveryPerson?->name ?? 'N/A' }}
+                            @if($work->bank_name)
+                                <div class="font-weight-bold text-dark" style="font-size: 0.78rem;">
+                                    <i class="fas fa-university text-primary mr-1"></i>{{ $work->bank_name }}
+                                </div>
+                            @endif
+                            <div class="text-muted" style="font-size: 0.74rem;">
+                                {{ $work->bankBranch?->name ?? ($work->bank_name ? 'No branch' : 'N/A') }}
+                            </div>
+                            <div class="mt-1 pt-1 border-top" style="font-size: 0.72rem; line-height: 1.35;">
+                                <div><span class="text-muted">Loan:</span> <strong class="text-dark">{{ $work->loan_amount_requested ?: '—' }}</strong></div>
+                                <div class="text-muted">
+                                    FMV: {{ $work->actual_value !== null ? number_format($work->actual_value, 0) : '—' }} ·
+                                    RV: {{ $work->realised_value !== null ? number_format($work->realised_value, 0) : '—' }} ·
+                                    DV: {{ $work->fair_market_value !== null ? number_format($work->fair_market_value, 0) : '—' }}
+                                </div>
+                            </div>
                         </td>
-                        
-                        @endif
+
+                        <!-- 4. Type & Team -->
                         <td>
-                            @if(
-                                !auth()->user()->roles->contains('name', 'Bank Branch')
-                            )
-                                <select class="form-control form-control-sm status-select" data-work-id="{{ $work->id }}" style="min-width: 120px;">
-                                    <option value="New File" {{ $work->status == 'New File' ? 'selected' : '' }}>New File</option>
-                                    <option value="Surveying" {{ $work->status == 'Surveying' ? 'selected' : '' }}>Surveying</option>
-                                    <option value="Reporting" {{ $work->status == 'Reporting' ? 'selected' : '' }}>Reporting</option>
-                                    <option value="Checking" {{ $work->status == 'Checking' ? 'selected' : '' }}>Checking</option>
-                                    <option value="Printing" {{ $work->status == 'Printing' ? 'selected' : '' }}>Printing</option>
-                                    <option value="Completed" {{ $work->status == 'Completed' ? 'selected' : '' }}>Completed</option>
-                                </select>
-                                {{-- Done button for New File and Surveying --}}
-                                @if(in_array($work->status, ['New File', 'Surveying']))
-                                    <button type="button" class="btn btn-success btn-sm mt-1 done-btn" data-work-id="{{ $work->id }}" title="Advance to next status">
-                                        Done
-                                    </button>
-                                @endif
-                                {{-- Reporting: Start Reporting (if reporter assigned) or Reporting Done (if started) --}}
-                                @if($work->status === 'Reporting')
-                                    @if($work->assignee_reporter && !$work->reporting_started_at)
-                                        <button type="button" class="btn btn-warning btn-sm mt-1 start-reporting-btn" data-work-id="{{ $work->id }}" title="Start reporting timer">
-                                            Start Reporting
-                                        </button>
-                                    @elseif($work->reporting_started_at && !$work->reporting_ended_at)
-                                        <button type="button" class="btn btn-success btn-sm mt-1 end-reporting-btn" data-work-id="{{ $work->id }}" title="Mark reporting done, advance to Checking">
-                                            Reporting Done
-                                        </button>
-                                    @elseif(!$work->assignee_reporter)
-                                        <small class="d-block text-muted mt-1" title="Assign reporter to enable">Assign reporter first</small>
+                            <div class="font-weight-bold text-dark" style="font-size: 0.78rem;">{{ $work->work_type }}</div>
+                            <div class="text-muted mb-1" style="font-size: 0.73rem;">{{ $work->inspection->property_type ?? 'N/A' }}</div>
+                            @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin'))
+                                <div class="text-muted pt-1 border-top" style="font-size: 0.7rem; line-height: 1.35;">
+                                    <div><strong>IC:</strong> {{ $work->creator?->name ?? '—' }}</div>
+                                    <div><strong>S:</strong> {{ $work->surveyor?->name ?? '—' }} · <strong>R:</strong> {{ $work->reporter?->name ?? '—' }}</div>
+                                    <div><strong>C:</strong> {{ $work->checker?->name ?? '—' }} · <strong>D:</strong> {{ $work->deliveryPerson?->name ?? '—' }}</div>
+                                </div>
+                            @endif
+                        </td>
+
+                        <!-- 5. Workflow & Status -->
+                        <td>
+                            @if(!auth()->user()->roles->contains('name', 'Bank Branch'))
+                                <div class="d-flex align-items-center gap-1">
+                                    <select class="form-control form-control-sm status-select" data-work-id="{{ $work->id }}" style="min-width: 112px;">
+                                        <option value="New File" {{ $work->status == 'New File' ? 'selected' : '' }}>New File</option>
+                                        <option value="Surveying" {{ $work->status == 'Surveying' ? 'selected' : '' }}>Surveying</option>
+                                        <option value="Reporting" {{ $work->status == 'Reporting' ? 'selected' : '' }}>Reporting</option>
+                                        <option value="Checking" {{ $work->status == 'Checking' ? 'selected' : '' }}>Checking</option>
+                                        <option value="Printing" {{ $work->status == 'Printing' ? 'selected' : '' }}>Printing</option>
+                                        <option value="Completed" {{ $work->status == 'Completed' ? 'selected' : '' }}>Completed</option>
+                                    </select>
+                                    @if(in_array($work->status, ['New File', 'Surveying']))
+                                        <button type="button" class="btn btn-success btn-sm done-btn" data-work-id="{{ $work->id }}" title="Advance to next status">Done</button>
+                                    @elseif($work->status === 'Reporting')
+                                        @if($work->assignee_reporter && !$work->reporting_started_at)
+                                            <button type="button" class="btn btn-warning btn-sm start-reporting-btn" data-work-id="{{ $work->id }}" title="Start reporting timer">Start</button>
+                                        @elseif($work->reporting_started_at && !$work->reporting_ended_at)
+                                            <button type="button" class="btn btn-success btn-sm end-reporting-btn" data-work-id="{{ $work->id }}" title="Mark reporting done">Done</button>
+                                        @endif
+                                    @elseif($work->status === 'Checking')
+                                        @if($work->assignee_checker && !$work->checking_started_at)
+                                            <button type="button" class="btn btn-secondary btn-sm start-checking-btn" data-work-id="{{ $work->id }}" title="Start checking timer">Start</button>
+                                        @elseif($work->checking_started_at && !$work->checking_ended_at)
+                                            <button type="button" class="btn btn-success btn-sm end-checking-btn" data-work-id="{{ $work->id }}" title="Mark checking done">Done</button>
+                                        @endif
+                                    @elseif($work->status === 'Printing')
+                                        <button type="button" class="btn btn-success btn-sm end-printing-btn" data-work-id="{{ $work->id }}" title="Mark printing done">Done</button>
                                     @endif
-                                @endif
-                                {{-- Checking: Start Checking (if checker assigned) or End Checking (if started) --}}
-                                @if($work->status === 'Checking')
-                                    @if($work->assignee_checker && !$work->checking_started_at)
-                                        <button type="button" class="btn btn-secondary btn-sm mt-1 start-checking-btn" data-work-id="{{ $work->id }}" title="Start checking timer">
-                                            Start Checking
-                                        </button>
-                                    @elseif($work->checking_started_at && !$work->checking_ended_at)
-                                        <button type="button" class="btn btn-success btn-sm mt-1 end-checking-btn" data-work-id="{{ $work->id }}" title="Mark checking done, advance to Printing">
-                                            End Checking
-                                        </button>
-                                    @elseif(!$work->assignee_checker)
-                                        <small class="d-block text-muted mt-1" title="Assign checker to enable">Assign checker first</small>
-                                    @endif
-                                @endif
-                                {{-- Printing: Done advances to Completed --}}
-                                @if($work->status === 'Printing')
-                                    <button type="button" class="btn btn-success btn-sm mt-1 end-printing-btn" data-work-id="{{ $work->id }}" title="Mark printing done, advance to Completed">
-                                        Printing Done
-                                    </button>
-                                @endif
+                                </div>
                             @else
-                                {{ $work->status }}
+                                <span class="badge badge-info">{{ $work->status }}</span>
                             @endif
-                            @if($work->is_hold)
-                                <div class="mt-1">
-                                    <span class="badge badge-danger" title="Work is currently on Hold"><i class="fas fa-pause"></i> ON HOLD</span>
-                                </div>
-                            @endif
-                            @if($work->valuer)
-                                <br><strong>Valuer:</strong> {{ strtoupper($work->valuer) }}
-                            @endif
-                            @if($work->result)
-                                <br><strong>Result:</strong> {{ $work->result }}
-                            @endif
+
+                            <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                @if($work->is_hold)
+                                    <span class="badge badge-danger" style="font-size: 0.65rem;"><i class="fas fa-pause"></i> HOLD</span>
+                                @endif
+                                @if($work->valuer)
+                                    <span class="badge badge-light border text-secondary" style="font-size: 0.65rem;">Valuer: {{ strtoupper($work->valuer) }}</span>
+                                @endif
+                                @if($work->result)
+                                    <span class="badge {{ $work->result === 'Positive' ? 'badge-success' : ($work->result === 'Negative' ? 'badge-danger' : 'badge-secondary') }}" style="font-size: 0.65rem;">{{ $work->result }}</span>
+                                @endif
+                            </div>
+
                             @if(!auth()->user()->roles->contains('name', 'Bank Branch'))
-                                <div class="mt-2 btn-group" role="group">
-                                    <button type="button" class="btn btn-sm {{ $work->result === 'Positive' ? 'btn-success' : 'btn-outline-success' }} toggle-result-btn" data-work-id="{{ $work->id }}" data-current-result="{{ $work->result }}" data-target-result="Positive" title="Toggle Positive">
-                                        Positive
-                                    </button>
-                                    <button type="button" class="btn btn-sm {{ $work->result === 'Negative' ? 'btn-danger' : 'btn-outline-danger' }} toggle-result-btn" data-work-id="{{ $work->id }}" data-current-result="{{ $work->result }}" data-target-result="Negative" title="Toggle Negative">
-                                        Negative
-                                    </button>
-                                    <button type="button" class="btn btn-sm {{ $work->is_hold ? 'btn-danger' : 'btn-outline-secondary' }} toggle-hold-btn" data-work-id="{{ $work->id }}" data-is-hold="{{ $work->is_hold ? '1' : '0' }}" title="{{ $work->is_hold ? 'Release from Hold' : 'Place on Hold' }}">
-                                        <i class="fas {{ $work->is_hold ? 'fa-play' : 'fa-pause' }}"></i> {{ $work->is_hold ? 'On Hold' : 'Hold' }}
-                                    </button>
-                                </div>
-                            @endif
-                        
-                            {{-- Download Buttons --}}
-                            @if($work->final_report_word)
-                                <a href="https://valuerkkda.com/public{{ Storage::url($work->final_report_word) }}" class="btn btn-outline-primary btn-sm mt-2" target="_blank">Download Word</a>
-                            @endif
-                            @if($work->final_report_pdf)
-                                <a href="https://valuerkkda.com/public{{ Storage::url($work->final_report_pdf) }}" class="btn btn-outline-danger btn-sm mt-2" target="_blank">Download PDF</a>
-                            @endif
-                        
-                            {{-- Upload Dropdown --}}
-                            @if(!auth()->user()->roles->contains('name', 'Bank Branch'))
-                                <div class="dropdown mt-2">
-                                    <button class="btn btn-sm btn-secondary dropdown-toggle" type="button" id="uploadDropdown{{ $work->id }}" data-bs-toggle="dropdown" aria-expanded="false">
-                                        Upload Final Report
-                                    </button>
-                                    <div class="dropdown-menu p-3" aria-labelledby="uploadDropdown{{ $work->id }}" style="min-width: 300px;">
-                                        <form action="{{ route('works.uploadDocuments', $work->id) }}" method="POST" enctype="multipart/form-data">
-                                            @csrf
-                                            <div class="mb-2">
-                                                <label for="final_report_word_{{ $work->id }}" class="form-label">Word</label>
-                                                <input class="form-control form-control-sm" type="file" name="final_report_word" id="final_report_word_{{ $work->id }}" accept=".doc,.docx">
-                                            </div>
-                                            <div class="mb-2">
-                                                <label for="final_report_pdf_{{ $work->id }}" class="form-label">PDF</label>
-                                                <input class="form-control form-control-sm" type="file" name="final_report_pdf" id="final_report_pdf_{{ $work->id }}" accept=".pdf">
-                                            </div>
-                                            <button type="submit" class="btn btn-primary btn-sm">Upload</button>
-                                        </form>
+                                <div class="mt-1 d-flex flex-wrap align-items-center gap-1">
+                                    <div class="btn-group" role="group">
+                                        <button type="button" class="btn btn-xs {{ $work->result === 'Positive' ? 'btn-success' : 'btn-outline-success' }} toggle-result-btn" data-work-id="{{ $work->id }}" data-current-result="{{ $work->result }}" data-target-result="Positive" title="Toggle Positive">+ve</button>
+                                        <button type="button" class="btn btn-xs {{ $work->result === 'Negative' ? 'btn-danger' : 'btn-outline-danger' }} toggle-result-btn" data-work-id="{{ $work->id }}" data-current-result="{{ $work->result }}" data-target-result="Negative" title="Toggle Negative">-ve</button>
+                                        <button type="button" class="btn btn-xs {{ $work->is_hold ? 'btn-danger' : 'btn-outline-secondary' }} toggle-hold-btn" data-work-id="{{ $work->id }}" data-is-hold="{{ $work->is_hold ? '1' : '0' }}" title="{{ $work->is_hold ? 'Release from Hold' : 'Place on Hold' }}">
+                                            <i class="fas {{ $work->is_hold ? 'fa-play' : 'fa-pause' }}"></i>
+                                        </button>
+                                    </div>
+                                    <div class="dropdown d-inline-block">
+                                        <button class="btn btn-xs btn-outline-secondary dropdown-toggle" type="button" id="uploadDropdown{{ $work->id }}" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Upload / Download Final Report">
+                                            <i class="fas fa-file-upload"></i> Files
+                                        </button>
+                                        <div class="dropdown-menu p-3 shadow-lg" aria-labelledby="uploadDropdown{{ $work->id }}" style="min-width: 280px;">
+                                            @if($work->final_report_word || $work->final_report_pdf)
+                                                <div class="d-flex gap-2 mb-2 pb-2 border-bottom">
+                                                    @if($work->final_report_word)
+                                                        <a href="https://valuerkkda.com/public{{ Storage::url($work->final_report_word) }}" class="btn btn-outline-primary btn-sm flex-fill" target="_blank">Word</a>
+                                                    @endif
+                                                    @if($work->final_report_pdf)
+                                                        <a href="https://valuerkkda.com/public{{ Storage::url($work->final_report_pdf) }}" class="btn btn-outline-danger btn-sm flex-fill" target="_blank">PDF</a>
+                                                    @endif
+                                                </div>
+                                            @endif
+                                            <form action="{{ route('works.uploadDocuments', $work->id) }}" method="POST" enctype="multipart/form-data">
+                                                @csrf
+                                                <div class="mb-2">
+                                                    <label for="final_report_word_{{ $work->id }}" class="form-label">Word</label>
+                                                    <input class="form-control form-control-sm" type="file" name="final_report_word" id="final_report_word_{{ $work->id }}" accept=".doc,.docx">
+                                                </div>
+                                                <div class="mb-2">
+                                                    <label for="final_report_pdf_{{ $work->id }}" class="form-label">PDF</label>
+                                                    <input class="form-control form-control-sm" type="file" name="final_report_pdf" id="final_report_pdf_{{ $work->id }}" accept=".pdf">
+                                                </div>
+                                                <button type="submit" class="btn btn-primary btn-sm w-100">Upload</button>
+                                            </form>
+                                        </div>
                                     </div>
                                 </div>
                             @endif
                         </td>
+
+                        <!-- 6. Checks (Printed + VDN) -->
                         <td>
-                            <div class="form-check form-switch">
-                                <input class="form-check-input printed-toggle" type="checkbox" 
-                                       data-work-id="{{ $work->id }}" 
+                            <div class="form-check form-switch mb-1">
+                                <input class="form-check-input printed-toggle" type="checkbox"
+                                       data-work-id="{{ $work->id }}"
                                        {{ $work->is_printed ? 'checked' : '' }}
-                                       @if(auth()->user()->roles->contains('name', 'Bank Branch'))
-                                       disabled
-                                       @endif>
-                                <label class="form-check-label">
-                                    {{ $work->is_printed ? 'Yes' : 'No' }}
+                                       @if(auth()->user()->roles->contains('name', 'Bank Branch')) disabled @endif>
+                                <label class="form-check-label" style="font-size: 0.74rem;">
+                                    Print: {{ $work->is_printed ? 'Yes' : 'No' }}
                                 </label>
                             </div>
-                            <small class="d-block text-muted">Required before Completed</small>
-                            <small class="d-block text-muted mt-1">
-                                @if($work->report_submit_date)
-                                    @php
-                                        try {
-                                            $rsd = is_string($work->report_submit_date) ? \Carbon\Carbon::parse($work->report_submit_date) : $work->report_submit_date;
-                                            echo $rsd->format('d/m/Y');
-                                        } catch (\Exception $e) {
-                                            echo '—';
-                                        }
-                                    @endphp
-                                @else
-                                    —
-                                @endif
-                            </small>
-                        </td>
-                        <td>
                             <div class="form-check form-switch">
-                                <input class="form-check-input vdn-toggle" type="checkbox" 
-                                       data-work-id="{{ $work->id }}" 
+                                <input class="form-check-input vdn-toggle" type="checkbox"
+                                       data-work-id="{{ $work->id }}"
                                        {{ $work->is_vdn ? 'checked' : '' }}
-                                       @if(auth()->user()->roles->contains('name', 'Bank Branch'))
-                                       disabled
-                                       @endif>
-                                <label class="form-check-label">
-                                    {{ $work->is_vdn ? 'VD' : '' }}
+                                       @if(auth()->user()->roles->contains('name', 'Bank Branch')) disabled @endif>
+                                <label class="form-check-label" style="font-size: 0.74rem;">
+                                    VDN: {{ $work->is_vdn ? 'Yes' : 'No' }}
                                 </label>
                             </div>
+                            @if($work->report_submit_date)
+                                @php
+                                    try {
+                                        $rsd = is_string($work->report_submit_date) ? \Carbon\Carbon::parse($work->report_submit_date)->format('d/m/y') : $work->report_submit_date->format('d/m/y');
+                                    } catch (\Exception $e) {
+                                        $rsd = '—';
+                                    }
+                                @endphp
+                                <small class="text-muted d-block" style="font-size: 0.68rem;">Sub: {{ $rsd }}</small>
+                            @endif
                         </td>
 
+                        <!-- 7. Actions -->
                         @if(!auth()->user()->roles->contains('name', 'Bank Branch'))
-                        <td>
-                            @if(auth()->user()->roles->contains('name', 'Super Admin') || 
-                                auth()->user()->roles->contains('name', 'KKDA Admin') ||
-                                
-                                auth()->user()->roles->contains('name', 'In-Charge'))
-                                
-                                <a href="{{ route('works.edit', $work->id) }}" class="btn btn-warning btn-sm">Edit</a>
-                                <form action="{{ route('works.destroy', $work->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure?');">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                                </form>
-                            @endif
-                            <a href="{{ route('works.show', $work->id) }}" class="btn btn-info btn-sm">View</a>
-                            
-                            @if(
-                            !auth()->user()->roles->contains('name', 'Bank Branch') && !auth()->user()->roles->contains('name', 'Delivery Person'))
-                            <a href="{{ route('relatives.create', $work->id) }}" class="btn btn-primary btn-sm">Add Relative</a>
-                            @endif
-                            @if(
-                            !auth()->user()->roles->contains('name', 'Bank Branch') && !auth()->user()->roles->contains('name', 'Delivery Person') && !auth()->user()->roles->contains('name', 'Surveyor'))
-                            <a href="{{ route('report.select', ['workId' => $work->id]) }}" class="btn btn-primary btn-sm">Create Report</a>
-                            @endif
-                            @if(
-                            !auth()->user()->roles->contains('name', 'Bank Branch') && !auth()->user()->roles->contains('name', 'Delivery Person') && !auth()->user()->roles->contains('name', 'Reporter'))
-                            @if(!$work->inspection?->id)
-                            <a href="{{ route('inspections.create', $work->id) }}" class="btn btn-secondary btn-sm">Add Survey</a>
-                            @endif
-                            @endif
-                            @if(auth()->user()->roles->contains('name', 'Super Admin') || 
-                                auth()->user()->roles->contains('name', 'KKDA Admin') || 
-                                auth()->user()->roles->contains('name', 'In-Charge') ||
-                                auth()->user()->roles->contains('name', 'Reporter') ||
-                                auth()->user()->roles->contains('name', 'Surveyor')
-                                
-                                )
-                            <a href="{{ route('documents.create', $work->id) }}" class="btn btn-primary btn-sm">Upload New Document</a>
-                            @endif
-                            @if($work->inspection?->id)
-                                <a href="{{ route('inspections.show', $work->inspection->id) }}" class="btn btn-success btn-sm">View Survey Report</a>
-                            @endif
-                            @if($work->report?->id)
-                                <a href="{{ route('report.select_edit', $work->report->id) }}" class="btn btn-warning btn-sm">Edit Report</a>
-                            @endif
-                            
-                        
-                            
+                        <td class="text-end">
+                            <div class="d-inline-flex align-items-center gap-1">
+                                <a href="{{ route('works.show', $work->id) }}" class="btn btn-sm btn-outline-primary" title="View Details">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'In-Charge'))
+                                    <a href="{{ route('works.edit', $work->id) }}" class="btn btn-sm btn-outline-secondary" title="Edit Work">
+                                        <i class="fas fa-pen"></i>
+                                    </a>
+                                @endif
+                                <div class="dropdown d-inline-block">
+                                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="More Actions">
+                                        <i class="fas fa-ellipsis-v"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.8rem;">
+                                        @if(!auth()->user()->roles->contains('name', 'Delivery Person'))
+                                            <li><a class="dropdown-item" href="{{ route('relatives.create', $work->id) }}"><i class="fas fa-user-plus mr-2 text-primary"></i>Add Relative</a></li>
+                                        @endif
+                                        @if(!auth()->user()->roles->contains('name', 'Delivery Person') && !auth()->user()->roles->contains('name', 'Surveyor'))
+                                            <li><a class="dropdown-item" href="{{ route('report.select', ['workId' => $work->id]) }}"><i class="fas fa-file-alt mr-2 text-primary"></i>Create Report</a></li>
+                                        @endif
+                                        @if($work->report?->id)
+                                            <li><a class="dropdown-item" href="{{ route('report.select_edit', $work->report->id) }}"><i class="fas fa-edit mr-2 text-warning"></i>Edit Report</a></li>
+                                        @endif
+                                        @if(!auth()->user()->roles->contains('name', 'Delivery Person') && !auth()->user()->roles->contains('name', 'Reporter') && !$work->inspection?->id)
+                                            <li><a class="dropdown-item" href="{{ route('inspections.create', $work->id) }}"><i class="fas fa-map-marked-alt mr-2 text-secondary"></i>Add Survey</a></li>
+                                        @endif
+                                        @if($work->inspection?->id)
+                                            <li><a class="dropdown-item" href="{{ route('inspections.show', $work->inspection->id) }}"><i class="fas fa-check-circle mr-2 text-success"></i>View Survey Report</a></li>
+                                        @endif
+                                        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'In-Charge') || auth()->user()->roles->contains('name', 'Reporter') || auth()->user()->roles->contains('name', 'Surveyor'))
+                                            <li><a class="dropdown-item" href="{{ route('documents.create', $work->id) }}"><i class="fas fa-upload mr-2 text-info"></i>Upload Document</a></li>
+                                        @endif
+                                        @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin') || auth()->user()->roles->contains('name', 'In-Charge'))
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li>
+                                                <form action="{{ route('works.destroy', $work->id) }}" method="POST" onsubmit="return confirm('Are you sure?');">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="dropdown-item text-danger"><i class="fas fa-trash-alt mr-2"></i>Delete Work</button>
+                                                </form>
+                                            </li>
+                                        @endif
+                                    </ul>
+                                </div>
+                            </div>
                         </td>
                         @endif
-                        
                     </tr>
                     @endforeach
                 </tbody>
@@ -823,102 +563,214 @@
             </div>
         </div>
     </div>
+
+    @if(!$isBankBranch)
+    <!-- Right-Side Filter Drawer Backdrop -->
+    <div x-show="filterDrawerOpen" x-cloak
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         x-transition:leave="transition ease-in duration-150"
+         x-transition:leave-start="opacity-100"
+         x-transition:leave-end="opacity-0"
+         @click="filterDrawerOpen = false"
+         class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-[1px]"></div>
+
+    <!-- Right-Side Filter Drawer (Sidebar) -->
+    <aside x-show="filterDrawerOpen" x-cloak
+           x-transition:enter="transition ease-out duration-200 transform"
+           x-transition:enter-start="translate-x-full"
+           x-transition:enter-end="translate-x-0"
+           x-transition:leave="transition ease-in duration-150 transform"
+           x-transition:leave-start="translate-x-0"
+           x-transition:leave-end="translate-x-full"
+           class="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-slate-300 bg-white shadow-2xl">
+        <!-- Drawer Header -->
+        <div class="flex items-center justify-between border-b border-slate-200 bg-[#f8fafc] px-5 py-4">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-sliders-h text-[color:var(--saas-primary)]"></i>
+                <h5 class="mb-0 font-weight-bold text-slate-900">Filter Works</h5>
+                @if($activeFilterCount > 0)
+                    <span class="badge bg-primary">{{ $activeFilterCount }} Active</span>
+                @endif
+            </div>
+            <button type="button" @click="filterDrawerOpen = false"
+                    class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- Drawer Body (Scrollable Form) -->
+        <form id="worksDrawerFilterForm" method="GET" action="{{ route($filterRoute) }}" class="filter-form flex flex-1 flex-col overflow-hidden m-0">
+            <div class="flex-1 overflow-y-auto p-5">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label">Search</label>
+                        <input type="text" name="search" class="form-control form-control-sm"
+                               placeholder="Applicant, Project, Status, Custom ID..." value="{{ request('search') }}">
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Status</label>
+                        <select class="form-control form-control-sm" name="status">
+                            <option value="">All Statuses</option>
+                            <option value="New File" {{ request('status') == 'New File' ? 'selected' : '' }}>New File</option>
+                            <option value="Surveying" {{ request('status') == 'Surveying' ? 'selected' : '' }}>Surveying</option>
+                            <option value="Reporting" {{ request('status') == 'Reporting' ? 'selected' : '' }}>Reporting</option>
+                            <option value="Checking" {{ request('status') == 'Checking' ? 'selected' : '' }}>Checking</option>
+                            <option value="Printing" {{ request('status') == 'Printing' ? 'selected' : '' }}>Printing</option>
+                            <option value="Completed" {{ request('status') == 'Completed' ? 'selected' : '' }}>Completed</option>
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Work Type</label>
+                        <select class="form-control form-control-sm" name="work_type">
+                            <option value="">All Work Types</option>
+                            <option value="Valuation" {{ request('work_type') == 'Valuation' ? 'selected' : '' }}>Valuation</option>
+                            <option value="Fair Rent Valuation" {{ request('work_type') == 'Fair Rent Valuation' ? 'selected' : '' }}>Fair Rent Valuation</option>
+                            <option value="Estimate" {{ request('work_type') == 'Estimate' ? 'selected' : '' }}>Estimate</option>
+                            <option value="Completion Certificate" {{ request('work_type') == 'Completion Certificate' ? 'selected' : '' }}>Completion Certificate</option>
+                            <option value="Vetting" {{ request('work_type') == 'Vetting' ? 'selected' : '' }}>Vetting</option>
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Bank Name</label>
+                        <select class="form-control form-control-sm" id="bank_name" name="bank_name">
+                            <option value="">All Bank Names</option>
+                            @php $bNamesList = $bankNames ?? \App\Models\BankName::orderBy('name')->pluck('name'); @endphp
+                            @foreach($bNamesList as $bName)
+                                <option value="{{ $bName }}" {{ request('bank_name') === $bName ? 'selected' : '' }}>{{ $bName }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Bank Branch</label>
+                        <select class="form-control form-control-sm" id="bank_branch" name="bank_branch">
+                            <option value="">All Bank Branches</option>
+                            @foreach($usersByRole['Bank Branch'] as $id => $name)
+                                <option value="{{ $id }}" {{ (string)request('bank_branch') === (string)$id ? 'selected' : '' }}>{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Project Name</label>
+                        <select class="form-control form-control-sm" id="project_name" name="project_name">
+                            <option value="">All Projects</option>
+                            @php $pNamesList = $projectNames ?? \App\Models\ProjectName::orderBy('name')->pluck('name'); @endphp
+                            @foreach($pNamesList as $pName)
+                                <option value="{{ $pName }}" {{ request('project_name') === $pName ? 'selected' : '' }}>{{ $pName }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Source</label>
+                        <input type="text" class="form-control form-control-sm" name="source" id="source" list="source_filter_list" placeholder="Search Source" value="{{ request('source') }}" autocomplete="off">
+                        <datalist id="source_filter_list">
+                            @php $sourcesFilterList = $sources ?? \App\Models\Source::orderBy('name')->pluck('name'); @endphp
+                            @foreach($sourcesFilterList as $sName)
+                                <option value="{{ $sName }}">{{ $sName }}</option>
+                            @endforeach
+                        </datalist>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Payment Status</label>
+                        <select class="form-control form-control-sm" name="payment_status">
+                            <option value="">All Payment</option>
+                            <option value="Payment Due" {{ request('payment_status') == 'Payment Due' ? 'selected' : '' }}>Payment Due</option>
+                            <option value="Paid" {{ request('payment_status') == 'Paid' ? 'selected' : '' }}>Paid</option>
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Delivery Status</label>
+                        <select class="form-control form-control-sm" name="delivery_status">
+                            <option value="">All Delivery</option>
+                            <option value="Delivery Due" {{ request('delivery_status') == 'Delivery Due' ? 'selected' : '' }}>Delivery Due</option>
+                            <option value="Delivery Done" {{ request('delivery_status') == 'Delivery Done' ? 'selected' : '' }}>Delivery Done</option>
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Print Status</label>
+                        <select class="form-control form-control-sm" name="is_printed">
+                            <option value="">All Print</option>
+                            <option value="1" {{ request('is_printed') == '1' ? 'selected' : '' }}>Printed</option>
+                            <option value="0" {{ request('is_printed') == '0' ? 'selected' : '' }}>Not Printed</option>
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Result</label>
+                        <select class="form-control form-control-sm" name="result">
+                            <option value="">All Results</option>
+                            <option value="Positive" {{ request('result') == 'Positive' ? 'selected' : '' }}>Positive</option>
+                            <option value="Negative" {{ request('result') == 'Negative' ? 'selected' : '' }}>Negative</option>
+                            <option value="Canceled" {{ request('result') == 'Canceled' ? 'selected' : '' }}>Canceled</option>
+                            <option value="Return" {{ request('result') == 'Return' ? 'selected' : '' }}>Return</option>
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Hold Status</label>
+                        <select class="form-control form-control-sm" name="is_hold">
+                            <option value="">All (Hold &amp; Active)</option>
+                            <option value="1" {{ request('is_hold') === '1' ? 'selected' : '' }}>On Hold</option>
+                            <option value="0" {{ request('is_hold') === '0' ? 'selected' : '' }}>Not on Hold</option>
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Valuer</label>
+                        <select class="form-control form-control-sm" name="valuer">
+                            <option value="">All Valuers</option>
+                            <option value="a" {{ request('valuer') == 'a' ? 'selected' : '' }}>A</option>
+                            <option value="b" {{ request('valuer') == 'b' ? 'selected' : '' }}>B</option>
+                            <option value="c" {{ request('valuer') == 'c' ? 'selected' : '' }}>C</option>
+                            <option value="d" {{ request('valuer') == 'd' ? 'selected' : '' }}>D</option>
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Created (From)</label>
+                        <input type="date" class="form-control form-control-sm" name="created_date_from" value="{{ request('created_date_from') }}">
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Created (To)</label>
+                        <input type="date" class="form-control form-control-sm" name="created_date_to" value="{{ request('created_date_to') }}">
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Report Submit (From)</label>
+                        <input type="date" class="form-control form-control-sm" name="report_submit_date_from" value="{{ request('report_submit_date_from') }}">
+                    </div>
+
+                    <div class="col-6">
+                        <label class="form-label">Report Submit (To)</label>
+                        <input type="date" class="form-control form-control-sm" name="report_submit_date_to" value="{{ request('report_submit_date_to') }}">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Drawer Footer -->
+            <div class="flex items-center justify-between gap-2 border-t border-slate-200 bg-[#f8fafc] px-5 py-3">
+                <a href="{{ route($filterRoute) }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="fas fa-undo"></i> Reset All
+                </a>
+                <button type="submit" class="btn btn-primary btn-sm px-4">
+                    <i class="fas fa-check"></i> Apply Filters
+                </button>
+            </div>
+        </form>
+    </aside>
+    @endif
 </div>
-
-<style>
-/* Custom Styles for Improved UI */
-.card {
-    border: none;
-    border-radius: 10px;
-}
-
-.card-header {
-    border-radius: 10px 10px 0 0 !important;
-    border-bottom: 1px solid rgba(0,0,0,.125);
-}
-
-.form-label {
-    font-weight: 600;
-    margin-bottom: 0.5rem;
-    color: #495057;
-}
-
-.input-group-text {
-    background-color: #f8f9fa;
-    border-color: #ced4da;
-}
-
-.btn-group .btn {
-    border-radius: 0.375rem;
-}
-
-.btn-group .btn:first-child {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-}
-
-.btn-group .btn:last-child {
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
-}
-
-.table th {
-    border-top: none;
-    font-weight: 600;
-    font-size: 0.9rem;
-    color: #495057;
-}
-
-.table td {
-    vertical-align: middle;
-    border-color: #e9ecef;
-}
-
-.table-hover tbody tr:hover {
-    background-color: rgba(0,123,255,.075);
-}
-
-.badge {
-    font-size: 0.75em;
-}
-
-/* Status Colors */
-.table-primary { background-color: rgba(13,110,253,.1) !important; }
-.table-info { background-color: rgba(13,202,240,.1) !important; }
-.table-warning { background-color: rgba(255,193,7,.1) !important; }
-.table-secondary { background-color: rgba(108,117,125,.1) !important; }
-.table-success { background-color: rgba(25,135,84,.1) !important; }
-.table-danger { background-color: rgba(220,53,69,.1) !important; }
-.table-dark { background-color: rgba(33,37,41,.1) !important; }
-
-/* Filter Card Styling */
-.filter-form .form-control {
-    border-radius: 0.375rem;
-    border: 1px solid #ced4da;
-    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
-}
-
-.filter-form .form-control:focus {
-    border-color: #80bdff;
-    box-shadow: 0 0 0 0.2rem rgba(0,123,255,.25);
-}
-
-/* Responsive adjustments */
-@media (max-width: 768px) {
-    .card-body {
-        padding: 1rem;
-    }
-    
-    .btn-group {
-        flex-direction: column;
-    }
-    
-    .btn-group .btn {
-        border-radius: 0.375rem !important;
-        margin-bottom: 0.25rem;
-    }
-}
-</style>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

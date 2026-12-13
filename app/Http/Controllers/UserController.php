@@ -146,9 +146,6 @@ class UserController extends Controller
     public function resetPassword(Request $request, User $user)
     {
         try {
-            // Debug: Log the request data
-            \Log::info('Password reset request data:', $request->all());
-            
             $request->validate([
                 'new_password' => 'required|string|min:6',
                 'confirm_password' => 'required|same:new_password',
@@ -242,6 +239,20 @@ class UserController extends Controller
             Auth::logout();
             return redirect()->route('login')
                 ->with('error', 'Original admin account not found. Please log in again.');
+        }
+
+        // Re-check the stored user still holds an admin role. Without this, a
+        // demoted admin (or a forged session key) would regain admin access on
+        // "Stop Impersonating". If they no longer are one, drop the session
+        // keys and sign out rather than restoring elevated access.
+        $stillAdmin = $originalAdmin->roles->contains('name', 'Super Admin')
+            || $originalAdmin->roles->contains('name', 'KKDA Admin');
+
+        if (!$stillAdmin) {
+            session()->forget(['impersonating_from', 'impersonating_as']);
+            Auth::logout();
+            return redirect()->route('login')
+                ->with('error', 'Your administrator access has changed. Please log in again.');
         }
 
         // Log stop impersonation action

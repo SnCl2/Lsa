@@ -11,9 +11,10 @@ return new class extends Migration {
             $table->id();
             $table->unsignedBigInteger('work_id');
             $table->string('document_name');
-            $table->date('date_of_issue');
-            $table->string('image'); // Assuming this will store the file path
+            $table->date('date_of_issue')->nullable();
+            $table->string('image')->nullable(); // file path
             $table->timestamps();
+
             $table->foreign('work_id')->references('id')->on('works')->onDelete('cascade');
         });
     }
