@@ -41,17 +41,28 @@ class NumberOfApplicantsValidationTest extends TestCase
         $this->assertSame(0, Work::count());
     }
 
-    public function test_create_rejects_a_zero_count()
+    public function test_create_rejects_a_negative_number()
     {
         $admin = $this->userWithRole('Super Admin', 'naa2@example.com');
 
-        $this->actingAs($admin)->post(route('works.store'), $this->basePayload('0'));
+        $this->actingAs($admin)->post(route('works.store'), $this->basePayload('-1'));
 
         $this->assertStringContainsString(
             'number of applicants',
             session('errors')->first('error')
         );
         $this->assertSame(0, Work::count());
+    }
+
+    public function test_create_accepts_zero_contact_number()
+    {
+        $admin = $this->userWithRole('Super Admin', 'naa2z@example.com');
+
+        $this->actingAs($admin)->post(route('works.store'), $this->basePayload('0'));
+
+        $work = Work::where('name_of_applicant', 'Alice Applicant')->first();
+        $this->assertNotNull($work);
+        $this->assertSame(0.0, (float) $work->number_of_applicants);
     }
 
     public function test_create_accepts_a_valid_count()
@@ -94,5 +105,23 @@ class NumberOfApplicantsValidationTest extends TestCase
         $this->actingAs($admin)->put(route('works.update', $work->id), $payload);
 
         $this->assertSame(3.0, (float) $work->fresh()->number_of_applicants);
+    }
+
+    public function test_edit_accepts_zero_contact_number_when_changing_reporter()
+    {
+        $admin = $this->userWithRole('Super Admin', 'naa6@example.com');
+        $reporter = $this->userWithRole('Reporter', 'rep6@example.com');
+        $work = Work::factory()->create(['number_of_applicants' => 0]);
+
+        $payload = $this->basePayload('0');
+        $payload['name_of_applicant'] = $work->name_of_applicant;
+        $payload['assignee_reporter'] = $reporter->id;
+
+        $response = $this->actingAs($admin)->put(route('works.update', $work->id), $payload);
+
+        $response->assertSessionHasNoErrors();
+        $fresh = $work->fresh();
+        $this->assertSame(0.0, (float) $fresh->number_of_applicants);
+        $this->assertSame($reporter->id, $fresh->assignee_reporter);
     }
 }

@@ -421,7 +421,7 @@ class WorkController extends Controller
                 'assignment_date' => 'nullable|date',
                 'rmls_number' => 'nullable|string|max:255',
                 'name_of_applicant' => 'required|string|max:255',
-                'number_of_applicants' => 'required|numeric|min:1', // shared rule (was required|string on create / nullable|numeric on edit)
+                'number_of_applicants' => 'required|numeric|min:0', // Contact Number (0 allowed when phone number is unavailable)
                 'bank_name' => 'nullable|string|max:255',
                 'bank_branch' => 'nullable|integer|exists:users,id',
                 'source' => 'nullable|string|max:255',
@@ -589,7 +589,7 @@ class WorkController extends Controller
                 'assignment_date' => 'nullable|date',
                 'rmls_number' => 'nullable|string|max:255',
                 'name_of_applicant' => 'required|string|max:255',
-                'number_of_applicants' => 'required|numeric|min:1', // shared rule (was required|string on create / nullable|numeric on edit)
+                'number_of_applicants' => 'required|numeric|min:0', // Contact Number (0 allowed when phone number is unavailable)
                 'bank_name' => 'nullable|string|max:255',
                 'bank_branch' => 'nullable|integer|exists:users,id',
                 'source' => 'nullable|string|max:255',

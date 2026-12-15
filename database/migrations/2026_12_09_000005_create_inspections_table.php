@@ -47,8 +47,8 @@ return new class extends Migration {
             $table->string('floor')->nullable();
             $table->string('located_at_side')->nullable();
             $table->string('block')->nullable();
-            $table->enum('lift_available', ['Yes', 'No']);
-            $table->enum('garage_available', ['Yes', 'No']);
+            $table->enum('lift_available', ['Yes', 'No'])->nullable();
+            $table->string('garage_available')->nullable();
             $table->string('land_area')->nullable();
             $table->string('flats_per_floor')->nullable();
             $table->string('dwelling_unit')->nullable();
