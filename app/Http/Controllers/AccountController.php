@@ -16,6 +16,14 @@ class AccountController extends Controller
 {
     private const POSITIVE_RESULTS = ['Positive', '+ve'];
 
+    public const WORK_TYPE_HEADINGS = [
+        'Valuation' => 'VALUATION FEES',
+        'Fair Rent Valuation' => 'FAIR RENT VALUATION FEES',
+        'Estimate' => 'ESTIMATE FEES',
+        'Completion Certificate' => 'COMPLETION CERTIFICATE FEES',
+        'Vetting' => 'VETTING FEES',
+    ];
+
     public function index(Request $request)
     {
         $tab = $request->get('tab', 'pending');
@@ -55,6 +63,7 @@ class AccountController extends Controller
         $countPaymentDone = Work::whereIn('result', self::POSITIVE_RESULTS)->where('payment_status', 'Paid')->count();
 
         $dropdownData = $this->getDropdownData();
+        $workTypeHeadings = self::WORK_TYPE_HEADINGS;
         $valuers = Valuer::orderBy('code')->get();
         $valuerProfiles = $valuers->mapWithKeys(function (Valuer $v) {
             return [
@@ -91,6 +100,7 @@ class AccountController extends Controller
             'countBilled',
             'countPaymentDone',
             'dropdownData',
+            'workTypeHeadings',
             'valuers',
             'valuerProfiles',
             'nextInvoiceNumber'
@@ -275,8 +285,12 @@ class AccountController extends Controller
             'buyer_state_name' => 'nullable|string|max:100',
             'buyer_state_code' => 'nullable|string|max:10',
             'payment_status' => ['required', Rule::in(['Payment Due', 'Paid'])],
+            'work_type' => ['nullable', 'string', Rule::in(array_keys(self::WORK_TYPE_HEADINGS))],
+            'particulars_heading' => 'nullable|string|max:255',
             'items' => 'required|array|min:1',
-            'items.*.work_id' => 'required|integer|distinct',
+            'items.*.work_id' => 'nullable|integer',
+            'items.*.work_type' => ['nullable', 'string', Rule::in(array_keys(self::WORK_TYPE_HEADINGS))],
+            'items.*.particulars_heading' => 'nullable|string|max:255',
             'items.*.particulars' => 'required|string|max:500',
             'items.*.hsn_sac' => 'nullable|string|max:30',
             'items.*.gst_rate' => 'required|numeric|min:0|max:100',
@@ -287,9 +301,15 @@ class AccountController extends Controller
         ]);
 
         $workIds = collect($validated['work_ids'])->map(fn ($id) => (int) $id)->values();
-        $itemsByWork = collect($validated['items'])->keyBy(fn ($item) => (int) $item['work_id']);
+        $allItems = collect($validated['items']);
+        $workItems = $allItems->filter(fn ($item) => !empty($item['work_id']));
+        $extraItems = $allItems->filter(fn ($item) => empty($item['work_id']))->values();
+        $itemsByWork = $workItems->keyBy(fn ($item) => (int) $item['work_id']);
 
-        if ($itemsByWork->keys()->sort()->values()->all() !== $workIds->sort()->values()->all()) {
+        if (
+            $workItems->count() !== $workIds->count()
+            || $itemsByWork->keys()->sort()->values()->all() !== $workIds->sort()->values()->all()
+        ) {
             return response()->json([
                 'success' => false,
                 'message' => 'Invoice line items must match the selected works.',
@@ -301,13 +321,18 @@ class AccountController extends Controller
             ? Valuer::findOrFail($validated['valuer_id'])
             : Valuer::findByCodeOrFirst($validated['valuer_code'] ?? $firstWork?->valuer);
 
+        [$selectedWorkType, $defaultParticularsHeading] = $this->resolveWorkTypeAndHeading(
+            $validated['work_type'] ?? $firstWork?->work_type,
+            $validated['particulars_heading'] ?? null
+        );
+
         $isNonGst = $valuer->isNonGst();
         $companyStateCode = trim((string) ($valuer->state_code ?? ''));
         $buyerStateCode = trim((string) ($validated['buyer_state_code'] ?? ''));
         $isIgst = !$isNonGst && $buyerStateCode !== '' && $companyStateCode !== '' && $buyerStateCode !== $companyStateCode;
 
         try {
-            $invoice = DB::transaction(function () use ($workIds, $itemsByWork, $validated, $valuer, $isNonGst, $buyerStateCode, $isIgst, $user) {
+            $invoice = DB::transaction(function () use ($workIds, $itemsByWork, $extraItems, $validated, $valuer, $defaultParticularsHeading, $selectedWorkType, $isNonGst, $buyerStateCode, $isIgst, $user) {
                 $works = Work::whereIn('id', $workIds)->lockForUpdate()->get()->keyBy('id');
 
                 if ($works->count() !== $workIds->count()) {
@@ -331,14 +356,43 @@ class AccountController extends Controller
                 $preparedItems = [];
                 $slNo = 1;
 
+                $orderedItemEntries = collect();
                 foreach ($workIds as $workId) {
-                    $itemData = $itemsByWork->get($workId);
+                    $orderedItemEntries->push([
+                        'work' => $works->get($workId),
+                        'work_id' => $workId,
+                        'data' => $itemsByWork->get($workId),
+                    ]);
+                }
+                foreach ($extraItems as $extra) {
+                    $orderedItemEntries->push([
+                        'work' => null,
+                        'work_id' => null,
+                        'data' => $extra,
+                    ]);
+                }
+
+                $firstWorkHeading = null;
+                foreach ($orderedItemEntries as $entry) {
+                    $itemData = $entry['data'];
+                    $isDocket = empty($entry['work_id']);
                     $taxable = round((float) $itemData['taxable_amount'], 2);
-                    $gstRate = $isNonGst ? 0.0 : round((float) $itemData['gst_rate'], 2);
+                    // GST is never applicable to non-work / docket charges.
+                    $gstRate = ($isNonGst || $isDocket) ? 0.0 : round((float) $itemData['gst_rate'], 2);
                     $firstGstRate ??= $gstRate;
 
-                    $taxAmount = $isNonGst ? 0.0 : round($taxable * ($gstRate / 100), 2);
-                    if ($isNonGst) {
+                    $itemWorkType = null;
+                    $itemHeading = null;
+                    if (!$isDocket) {
+                        [$itemWorkType, $itemHeading] = $this->resolveWorkTypeAndHeading(
+                            $itemData['work_type'] ?? $entry['work']?->work_type ?? $selectedWorkType,
+                            $itemData['particulars_heading'] ?? null
+                        );
+                        $firstWorkHeading ??= $itemHeading;
+                    }
+
+                    $taxAmount = ($isNonGst || $isDocket) ? 0.0 : round($taxable * ($gstRate / 100), 2);
+                    if ($isNonGst || $isDocket) {
                         $igst = 0.0;
                         $cgst = 0.0;
                         $sgst = 0.0;
@@ -360,12 +414,14 @@ class AccountController extends Controller
                     $totalIgst += $igst;
 
                     $preparedItems[] = [
-                        'work' => $works->get($workId),
+                        'work' => $entry['work'],
                         'row' => [
-                            'work_id' => $workId,
+                            'work_id' => $entry['work_id'],
+                            'work_type' => $itemWorkType,
+                            'particulars_heading' => $itemHeading,
                             'sl_no' => $slNo++,
                             'particulars' => trim((string) $itemData['particulars']),
-                            'hsn_sac' => !empty($itemData['hsn_sac']) ? $itemData['hsn_sac'] : $valuer->default_sac_code,
+                            'hsn_sac' => !empty($itemData['hsn_sac']) ? $itemData['hsn_sac'] : ($isDocket ? null : $valuer->default_sac_code),
                             'gst_rate' => $gstRate,
                             'quantity' => $itemData['quantity'] ?? null,
                             'rate' => $itemData['rate'] ?? null,
@@ -382,6 +438,12 @@ class AccountController extends Controller
                 $effectiveGstRate = $isNonGst ? 0.0 : ($firstGstRate ?? (float) $valuer->default_gst_rate);
                 $totalTax = round($totalCgst + $totalSgst + $totalIgst, 2);
                 $grandTotal = round($totalTaxable + $totalTax, 2);
+
+                $companySnapshot = $valuer->toArray();
+                $companySnapshot['default_particulars_prefix'] = $firstWorkHeading ?? $defaultParticularsHeading;
+                if ($selectedWorkType) {
+                    $companySnapshot['work_type'] = $selectedWorkType;
+                }
 
                 $invoice = Invoice::create([
                     'valuer_id' => $valuer->id,
@@ -411,7 +473,7 @@ class AccountController extends Controller
                     'total_tax_amount' => $totalTax,
                     'total_amount' => $grandTotal,
                     'payment_status' => $validated['payment_status'],
-                    'company_snapshot' => $valuer->toArray(),
+                    'company_snapshot' => $companySnapshot,
                     'created_by' => $user->id,
                 ]);
 
@@ -421,19 +483,21 @@ class AccountController extends Controller
                     $row['invoice_id'] = $invoice->id;
                     InvoiceItem::create($row);
 
-                    /** @var Work $work */
+                    /** @var Work|null $work */
                     $work = $entry['work'];
-                    $work->invoice_id = $invoice->id;
-                    $work->is_billing_done = true;
-                    $work->billing_done_at = $now;
-                    $work->billing_done_by = $user->id;
-                    $work->payment_status = $validated['payment_status'];
-                    $work->invoice_number = $invoice->invoice_number;
-                    $work->invoice_date = $invoice->invoice_date;
-                    $work->amount_without_gst = $row['taxable_amount'];
-                    $work->gst_amount = round($row['cgst_amount'] + $row['sgst_amount'] + $row['igst_amount'], 2);
-                    $work->invoice_amount = $row['total_amount'];
-                    $work->save();
+                    if ($work) {
+                        $work->invoice_id = $invoice->id;
+                        $work->is_billing_done = true;
+                        $work->billing_done_at = $now;
+                        $work->billing_done_by = $user->id;
+                        $work->payment_status = $validated['payment_status'];
+                        $work->invoice_number = $invoice->invoice_number;
+                        $work->invoice_date = $invoice->invoice_date;
+                        $work->amount_without_gst = $row['taxable_amount'];
+                        $work->gst_amount = round($row['cgst_amount'] + $row['sgst_amount'] + $row['igst_amount'], 2);
+                        $work->invoice_amount = $row['total_amount'];
+                        $work->save();
+                    }
                 }
 
                 return $invoice;
@@ -449,6 +513,20 @@ class AccountController extends Controller
             'invoice_number' => $invoice->invoice_number,
             'pdf_url' => route('invoices.pdf', $invoice->id),
         ]);
+    }
+
+    private function resolveWorkTypeAndHeading(?string $rawWorkType, ?string $explicitHeading = null): array
+    {
+        $raw = trim((string) $rawWorkType);
+        $matchedType = collect(array_keys(self::WORK_TYPE_HEADINGS))
+            ->first(fn (string $key) => strcasecmp($key, $raw) === 0) ?? 'Valuation';
+
+        $heading = trim((string) $explicitHeading);
+        if ($heading === '') {
+            $heading = self::WORK_TYPE_HEADINGS[$matchedType];
+        }
+
+        return [$matchedType, $heading];
     }
 
     private function canManageBilling($user): bool

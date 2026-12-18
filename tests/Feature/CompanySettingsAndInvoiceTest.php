@@ -459,4 +459,168 @@ class CompanySettingsAndInvoiceTest extends TestCase
             $this->assertStringStartsWith('%PDF-', $prevRes->getContent());
         }
     }
+
+    public function test_account_invoice_supports_work_type_heading_and_non_gst_docket_charges(): void
+    {
+        $accountant = $this->userWithRole('Accountant', 'docket-acc@example.com');
+        $valuer = Valuer::where('code', 'a')->firstOrFail();
+
+        $work1 = Work::factory()->create([
+            'name_of_applicant' => 'RAVI KUMAR',
+            'valuer' => 'a',
+            'work_type' => 'Valuation',
+            'result' => 'Positive',
+            'is_billing_done' => false,
+        ]);
+        $work2 = Work::factory()->create([
+            'name_of_applicant' => 'ANITA SEN',
+            'valuer' => 'a',
+            'work_type' => 'Estimate',
+            'result' => 'Positive',
+            'is_billing_done' => false,
+        ]);
+
+        // Account page renders per-row work type heading selector class and fixed Docket Charges inputs
+        $this->actingAs($accountant)
+            ->get(route('account.index'))
+            ->assertOk()
+            ->assertSee('ci-item-work-type', false)
+            ->assertSee('id="ciDocketName"', false)
+            ->assertSee('id="ciDocketCharge"', false)
+            ->assertSee('id="ciDocketGst"', false);
+
+        // Combined invoice with 2 different work types + Docket Charges = 1000 (0% GST enforced)
+        $res = $this->actingAs($accountant)->postJson(route('account.createInvoice'), [
+            'work_ids' => [$work1->id, $work2->id],
+            'valuer_id' => $valuer->id,
+            'invoice_number' => 'KKDA/26-27/0555',
+            'invoice_date' => '2026-12-18',
+            'buyer_name' => 'STATE BANK OF INDIA',
+            'buyer_state_name' => 'West Bengal',
+            'buyer_state_code' => '19',
+            'payment_status' => 'Payment Due',
+            'items' => [
+                [
+                    'work_id' => $work1->id,
+                    'work_type' => 'Valuation',
+                    'particulars' => 'RAVI KUMAR',
+                    'hsn_sac' => '998331',
+                    'gst_rate' => 18,
+                    'taxable_amount' => 3000,
+                ],
+                [
+                    'work_id' => $work2->id,
+                    'work_type' => 'Estimate',
+                    'particulars' => 'ANITA SEN',
+                    'hsn_sac' => '998331',
+                    'gst_rate' => 18,
+                    'taxable_amount' => 2000,
+                ],
+                [
+                    'work_id' => null,
+                    'particulars' => 'Docket Charges - By post',
+                    'hsn_sac' => null,
+                    'gst_rate' => 18, // server must force 0% GST on docket charges
+                    'taxable_amount' => 1000,
+                ],
+            ],
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $invoice = Invoice::with('items')->findOrFail($res->json('invoice_id'));
+        $this->assertCount(3, $invoice->items);
+
+        $item1 = $invoice->items->firstWhere('work_id', $work1->id);
+        $item2 = $invoice->items->firstWhere('work_id', $work2->id);
+        $docketItem = $invoice->items->firstWhere('work_id', null);
+
+        $this->assertSame('Valuation', $item1->work_type);
+        $this->assertSame('VALUATION FEES', $item1->particulars_heading);
+        $this->assertSame('Estimate', $item2->work_type);
+        $this->assertSame('ESTIMATE FEES', $item2->particulars_heading);
+
+        $this->assertNotNull($docketItem);
+        $this->assertNull($docketItem->work_type);
+        $this->assertNull($docketItem->particulars_heading);
+        $this->assertSame('Docket Charges - By post', $docketItem->particulars);
+        $this->assertNull($docketItem->hsn_sac);
+        $this->assertSame(0.0, (float) $docketItem->gst_rate);
+        $this->assertSame(1000.0, (float) $docketItem->taxable_amount);
+        $this->assertSame(0.0, (float) $docketItem->cgst_amount);
+        $this->assertSame(0.0, (float) $docketItem->sgst_amount);
+        $this->assertSame(0.0, (float) $docketItem->igst_amount);
+        $this->assertSame(1000.0, (float) $docketItem->total_amount);
+
+        // Totals: (3000 + 2000) * 1.18 = 5900 + 1000 Docket (0% GST) = 6900
+        $this->assertSame(6000.0, (float) $invoice->taxable_value);
+        $this->assertSame(450.0, (float) $invoice->cgst_amount);
+        $this->assertSame(450.0, (float) $invoice->sgst_amount);
+        $this->assertSame(900.0, (float) $invoice->total_tax_amount);
+        $this->assertSame(6900.0, (float) $invoice->total_amount);
+
+        // Each work record stores its own fee + GST
+        $freshWork1 = $work1->fresh();
+        $this->assertSame(3000.0, (float) $freshWork1->amount_without_gst);
+        $this->assertSame(540.0, (float) $freshWork1->gst_amount);
+        $this->assertSame(3540.0, (float) $freshWork1->invoice_amount);
+
+        $freshWork2 = $work2->fresh();
+        $this->assertSame(2000.0, (float) $freshWork2->amount_without_gst);
+        $this->assertSame(360.0, (float) $freshWork2->gst_amount);
+        $this->assertSame(2360.0, (float) $freshWork2->invoice_amount);
+
+        // PDF renders cleanly across all 4 formats for multi-heading + docket invoices
+        foreach (array_keys(Valuer::FORMATS) as $fmt) {
+            $invoice->update(['invoice_format' => $fmt]);
+            $pdfRes = $this->actingAs($accountant)->get(route('invoices.pdf', $invoice->id));
+            $pdfRes->assertOk();
+            $this->assertStringStartsWith('%PDF-', $pdfRes->getContent());
+        }
+
+        // Verify kkda_tally HTML places HSN/SAC and GST Rate on the heading rows, not repeated on work rows, and renders Docket Charges
+        $html = view('invoices.formats.kkda_tally', [
+            'invoice' => $invoice->fresh('items.work', 'valuer'),
+            'valuer' => $valuer,
+            'company' => $invoice->company_snapshot,
+            'logoDataUri' => null,
+            'signatureDataUri' => null,
+            'qrDataUri' => null,
+            'amountInWords' => InvoiceHelper::amountToWords((float) $invoice->total_amount),
+            'taxInWords' => InvoiceHelper::amountToWords((float) $invoice->total_tax_amount),
+        ])->render();
+        $this->assertStringContainsString('VALUATION FEES', $html);
+        $this->assertStringContainsString('ESTIMATE FEES', $html);
+        $this->assertStringContainsString('Docket Charges - By post', $html);
+        $this->assertStringContainsString('1,000.00', $html);
+        $this->assertSame(2, substr_count($html, '>998331<'));
+        $this->assertSame(2, substr_count($html, '>18 %<'));
+
+        // Heading depends solely on work_type, even on Valuer B (whose valuer prefix is different)
+        $valuerB = Valuer::where('code', 'b')->firstOrFail();
+        $workB = Work::factory()->create([
+            'name_of_applicant' => 'VALUER B CLIENT',
+            'valuer' => 'b',
+            'work_type' => 'Valuation',
+            'result' => 'Positive',
+            'is_billing_done' => false,
+        ]);
+
+        $resB = $this->actingAs($accountant)->postJson(route('account.createInvoice'), [
+            'work_ids' => [$workB->id],
+            'valuer_id' => $valuerB->id,
+            'invoice_number' => 'ND/DEC/0901',
+            'invoice_date' => '2026-12-18',
+            'buyer_name' => 'STATE BANK OF INDIA',
+            'payment_status' => 'Payment Due',
+            'items' => [[
+                'work_id' => $workB->id,
+                'particulars' => 'VALUER B CLIENT',
+                'gst_rate' => 0,
+                'taxable_amount' => 3000,
+            ]],
+        ])->assertOk();
+
+        $invB = Invoice::with('items')->findOrFail($resB->json('invoice_id'));
+        $this->assertSame('VALUATION FEES', $invB->items->first()->particulars_heading);
+        $this->assertSame('VALUATION FEES', $invB->company_snapshot['default_particulars_prefix'] ?? null);
+    }
 }

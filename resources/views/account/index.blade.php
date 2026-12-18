@@ -501,6 +501,22 @@
                                     </tr>
                                 </thead>
                                 <tbody id="ciItemsBody"></tbody>
+                                <tbody id="ciDocketBody">
+                                    <tr class="table-warning" id="ciDocketRow">
+                                        <td class="text-center align-middle"><span class="badge bg-secondary">Fixed</span></td>
+                                        <td>
+                                            <div class="input-group input-group-sm">
+                                                <span class="input-group-text font-weight-bold">Docket Charges</span>
+                                                <input type="text" class="form-control form-control-sm" id="ciDocketName" placeholder="e.g. By post">
+                                            </div>
+                                        </td>
+                                        <td><input type="text" class="form-control form-control-sm" id="ciDocketSac" placeholder="—"></td>
+                                        <td><input type="number" step="0.01" min="0" max="0" class="form-control form-control-sm bg-light" id="ciDocketGst" value="0" readonly title="GST is not applicable to Docket Charges"></td>
+                                        <td colspan="3" class="text-end align-middle text-muted small font-weight-bold">Charges (No GST):</td>
+                                        <td><input type="number" step="0.01" min="0" class="form-control form-control-sm" id="ciDocketCharge" placeholder="e.g. 1000"></td>
+                                        <td class="text-end align-middle font-weight-bold" id="ciDocketLineTotal">0.00</td>
+                                    </tr>
+                                </tbody>
                                 <tfoot class="table-light">
                                     <tr>
                                         <td colspan="7" class="text-end font-weight-bold">Taxable Value:</td>
@@ -631,6 +647,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // --- Create Invoice (Single & Combined) ---
     const valuerProfiles = @json($valuerProfiles);
+    const workTypeHeadings = @json($workTypeHeadings);
     const valuerCodes = Object.keys(valuerProfiles);
     let activeValuer = valuerProfiles[valuerCodes[0]] || {
         id: null, code: 'a', name: 'Default', invoice_format: 'kkda_tally', format_label: 'KKDA Tally Tax Invoice',
@@ -646,6 +663,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const ciForm = document.getElementById('createInvoiceForm');
     const ciValuerSelect = document.getElementById('ciValuerSelect');
     const ciItemsBody = document.getElementById('ciItemsBody');
+    const ciDocketNameInput = document.getElementById('ciDocketName');
+    const ciDocketSacInput = document.getElementById('ciDocketSac');
+    const ciDocketGstInput = document.getElementById('ciDocketGst');
+    const ciDocketChargeInput = document.getElementById('ciDocketCharge');
+    const ciDocketLineTotalEl = document.getElementById('ciDocketLineTotal');
     const ciErrorBox = document.getElementById('invoiceErrorBox');
     const ciSubmitBtn = document.getElementById('ciSubmitBtn');
     const ciInvoiceNumberInput = document.getElementById('ciInvoiceNumber');
@@ -755,6 +777,12 @@ document.addEventListener('DOMContentLoaded', function() {
             sumIgst += igst;
         });
 
+        const docketCharge = Math.max(0, parseFloat(ciDocketChargeInput?.value) || 0);
+        if (ciDocketLineTotalEl) {
+            ciDocketLineTotalEl.textContent = docketCharge.toFixed(2);
+        }
+        sumTaxable += docketCharge;
+
         const grandTotal = sumTaxable + sumCgst + sumSgst + sumIgst;
         document.getElementById('ciSummaryTaxable').textContent = sumTaxable.toFixed(2);
         document.getElementById('ciSummaryCgst').textContent = sumCgst.toFixed(2);
@@ -841,6 +869,31 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    function resolveWorkType(rawWorkType) {
+        const raw = String(rawWorkType || '').trim().toLowerCase();
+        return Object.keys(workTypeHeadings).find(k => k.toLowerCase() === raw) || 'Valuation';
+    }
+
+    function getHeadingForWorkType(workType) {
+        const matched = resolveWorkType(workType);
+        return workTypeHeadings[matched] || 'VALUATION FEES';
+    }
+
+    function updateParticularsHeadingPreview() {
+        const headingEl = document.getElementById('ciParticularsHeadingPreview');
+        if (!headingEl) return;
+        const headings = [];
+        ciItemsBody.querySelectorAll('.ci-item-work-type').forEach(function(sel) {
+            const h = getHeadingForWorkType(sel.value);
+            if (!headings.includes(h)) headings.push(h);
+        });
+        headingEl.textContent = headings.length ? headings.join(', ') : 'VALUATION FEES';
+    }
+
+    if (ciDocketChargeInput) {
+        ciDocketChargeInput.addEventListener('input', recalculateTotals);
+    }
+
     if (ciValuerSelect) {
         ciValuerSelect.addEventListener('change', function() {
             invoiceNumberTouched = false;
@@ -850,33 +903,48 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function renderInvoiceItems() {
         ciItemsBody.innerHTML = '';
-        const prefix = activeValuer.default_particulars_prefix || 'VALUATION FEES';
-        const headingEl = document.getElementById('ciParticularsHeadingPreview');
-        if (headingEl) headingEl.textContent = prefix;
         const sac = activeValuer.default_sac_code || '998331';
         const gstRate = activeValuer.is_non_gst ? 0 : (activeValuer.default_gst_rate ?? 18);
         const defaultFee = activeValuer.default_taxable_amount ?? 3000;
+        const workTypeNames = Object.keys(workTypeHeadings);
 
         activeWorks.forEach(function(w, idx) {
             const particulars = w.applicant || ('Work #' + w.id);
+            const selectedWorkType = resolveWorkType(w.work_type);
+            const headingText = getHeadingForWorkType(selectedWorkType);
+            const workTypeOptionsHtml = workTypeNames.map(function(name) {
+                return '<option value="' + escapeHtml(name) + '"' + (name === selectedWorkType ? ' selected' : '') + '>' + escapeHtml(name) + '</option>';
+            }).join('');
+
             const tr = document.createElement('tr');
             tr.setAttribute('data-work-id', w.id);
             tr.innerHTML =
-                '<td class="text-center align-middle">' + (idx + 1) + '</td>' +
-                '<td><input type="text" class="form-control form-control-sm ci-item-particulars" required value="' + escapeHtml(particulars) + '"></td>' +
-                '<td><input type="text" class="form-control form-control-sm ci-item-sac" value="' + escapeHtml(sac) + '"></td>' +
-                '<td><input type="number" step="0.01" min="0" max="100" class="form-control form-control-sm ci-item-gst" required value="' + gstRate + '"' + (activeValuer.is_non_gst ? ' readonly' : '') + '></td>' +
-                '<td><input type="text" class="form-control form-control-sm ci-item-qty"></td>' +
-                '<td><input type="number" step="0.01" min="0" class="form-control form-control-sm ci-item-rate"></td>' +
-                '<td><input type="text" class="form-control form-control-sm ci-item-per"></td>' +
-                '<td><input type="number" step="0.01" min="0" class="form-control form-control-sm ci-item-taxable" required value="' + defaultFee + '" placeholder="3000"></td>' +
-                '<td class="text-end align-middle font-weight-bold ci-item-line-total">0.00</td>';
+                '<td class="text-center align-top">' + (idx + 1) + '</td>' +
+                '<td class="align-top">' +
+                    '<div class="d-flex align-items-center gap-1 mb-1">' +
+                        '<select class="form-select form-select-sm ci-item-work-type" style="max-width: 170px;">' + workTypeOptionsHtml + '</select>' +
+                        '<span class="badge bg-light text-dark border ci-item-heading-badge">' + escapeHtml(headingText) + '</span>' +
+                    '</div>' +
+                    '<input type="text" class="form-control form-control-sm ci-item-particulars" required value="' + escapeHtml(particulars) + '">' +
+                '</td>' +
+                '<td class="align-top"><input type="text" class="form-control form-control-sm ci-item-sac" value="' + escapeHtml(sac) + '"></td>' +
+                '<td class="align-top"><input type="number" step="0.01" min="0" max="100" class="form-control form-control-sm ci-item-gst" required value="' + gstRate + '"' + (activeValuer.is_non_gst ? ' readonly' : '') + '></td>' +
+                '<td class="align-top"><input type="text" class="form-control form-control-sm ci-item-qty"></td>' +
+                '<td class="align-top"><input type="number" step="0.01" min="0" class="form-control form-control-sm ci-item-rate"></td>' +
+                '<td class="align-top"><input type="text" class="form-control form-control-sm ci-item-per"></td>' +
+                '<td class="align-top"><input type="number" step="0.01" min="0" class="form-control form-control-sm ci-item-taxable" required value="' + defaultFee + '" placeholder="3000"></td>' +
+                '<td class="text-end align-top font-weight-bold ci-item-line-total">0.00</td>';
 
+            tr.querySelector('.ci-item-work-type').addEventListener('change', function() {
+                tr.querySelector('.ci-item-heading-badge').textContent = getHeadingForWorkType(this.value);
+                updateParticularsHeadingPreview();
+            });
             tr.querySelector('.ci-item-taxable').addEventListener('input', recalculateTotals);
             tr.querySelector('.ci-item-gst').addEventListener('input', recalculateTotals);
             ciItemsBody.appendChild(tr);
         });
 
+        updateParticularsHeadingPreview();
         recalculateTotals();
     }
 
@@ -904,6 +972,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const distinctValuers = [...new Set(works.map(w => (w.valuer || '').toLowerCase()).filter(Boolean))];
         document.getElementById('ciMixedValuerWarning').classList.toggle('d-none', distinctValuers.length <= 1);
         const initialValuerCode = (distinctValuers[0] && valuerProfiles[distinctValuers[0]]) ? distinctValuers[0] : valuerCodes[0];
+
+        if (ciDocketNameInput) ciDocketNameInput.value = '';
+        if (ciDocketSacInput) ciDocketSacInput.value = '';
+        if (ciDocketGstInput) ciDocketGstInput.value = '0';
+        if (ciDocketChargeInput) ciDocketChargeInput.value = '';
 
         applyBuyerPreset('bank');
 
@@ -941,8 +1014,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 const workId = parseInt(tr.getAttribute('data-work-id'), 10);
                 workIds.push(workId);
                 const rateVal = tr.querySelector('.ci-item-rate').value;
+                const rowWorkType = tr.querySelector('.ci-item-work-type')?.value || 'Valuation';
                 items.push({
                     work_id: workId,
+                    work_type: rowWorkType,
+                    particulars_heading: getHeadingForWorkType(rowWorkType),
                     particulars: tr.querySelector('.ci-item-particulars').value,
                     hsn_sac: tr.querySelector('.ci-item-sac').value || null,
                     gst_rate: parseFloat(tr.querySelector('.ci-item-gst').value) || 0,
@@ -952,6 +1028,21 @@ document.addEventListener('DOMContentLoaded', function() {
                     taxable_amount: parseFloat(tr.querySelector('.ci-item-taxable').value) || 0,
                 });
             });
+
+            const docketCharge = Math.max(0, parseFloat(ciDocketChargeInput?.value) || 0);
+            if (docketCharge > 0) {
+                const docketDetail = (ciDocketNameInput?.value || '').trim();
+                items.push({
+                    work_id: null,
+                    particulars: docketDetail ? ('Docket Charges - ' + docketDetail) : 'Docket Charges',
+                    hsn_sac: ciDocketSacInput?.value || null,
+                    gst_rate: 0,
+                    quantity: null,
+                    rate: null,
+                    per: null,
+                    taxable_amount: docketCharge,
+                });
+            }
 
             const payload = {
                 work_ids: workIds,

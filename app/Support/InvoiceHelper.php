@@ -170,4 +170,19 @@ class InvoiceHelper
 
         return $text;
     }
+
+    /**
+     * Resolve the display heading for an invoice line item.
+     * Non-work items (e.g. Docket Charges) return null unless explicitly given a heading.
+     */
+    public static function resolveItemHeading($item, string $fallbackHeading): ?string
+    {
+        if ($item->work_id === null && empty($item->particulars_heading)) {
+            return null;
+        }
+
+        $heading = trim((string) ($item->particulars_heading ?: $fallbackHeading));
+
+        return $heading !== '' ? $heading : 'VALUATION FEES';
+    }
 }

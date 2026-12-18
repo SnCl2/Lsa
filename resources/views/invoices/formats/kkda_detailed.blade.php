@@ -64,12 +64,13 @@
     @php
         $isIgst = (float) $invoice->igst_amount > 0;
         $itemCount = $invoice->items->count();
-        $spacerHeight = max(25, 130 - ($itemCount * 22));
-        $buyerPan = $invoice->buyer_pan ?: (strlen((string) $invoice->buyer_gstin) >= 12 ? substr((string) $invoice->buyer_gstin, 2, 10) : '');
         $particularsHeading = trim((string) ($company['default_particulars_prefix'] ?? 'VALUATION FEES'));
         if ($particularsHeading === '') {
             $particularsHeading = 'VALUATION FEES';
         }
+        $headingCount = $invoice->items->map(fn ($it) => \App\Support\InvoiceHelper::resolveItemHeading($it, $particularsHeading))->filter()->unique()->count();
+        $spacerHeight = max(25, 130 - (($itemCount + max(1, $headingCount)) * 20));
+        $buyerPan = $invoice->buyer_pan ?: (strlen((string) $invoice->buyer_gstin) >= 12 ? substr((string) $invoice->buyer_gstin, 2, 10) : '');
     @endphp
 
     <table class="top-title-bar">
@@ -187,30 +188,44 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @if($itemCount > 1)
-                            <tr>
-                                <td style="padding-left: 24px; padding-top: 5px; padding-bottom: 2px;">
-                                    <div class="bold">{{ $particularsHeading }}</div>
-                                    <div class="italic" style="padding-left: 8px;">FOR</div>
-                                </td>
-                                <td></td><td></td><td></td><td></td><td></td>
-                            </tr>
-                        @endif
-
+                        @php
+                            $lastHeading = null;
+                            $lastHsn = null;
+                            $lastGst = null;
+                        @endphp
                         @foreach($invoice->items as $item)
                             @php
-                                $cleanBody = \App\Support\InvoiceHelper::stripParticularsPrefix($item->particulars, $particularsHeading);
+                                $itemHeading = \App\Support\InvoiceHelper::resolveItemHeading($item, $particularsHeading);
+                                $cleanBody = \App\Support\InvoiceHelper::stripParticularsPrefix($item->particulars, $itemHeading ?: $particularsHeading);
+                                $itemHsn = (string) ($item->hsn_sac ?? '');
+                                $itemGst = rtrim(rtrim(number_format((float) $item->gst_rate, 2, '.', ''), '0'), '.') . ' %';
                             @endphp
+                            @if($itemHeading !== null && $itemHeading !== $lastHeading)
+                                @php
+                                    $lastHeading = $itemHeading;
+                                    $lastHsn = $itemHsn;
+                                    $lastGst = $itemGst;
+                                @endphp
+                                <tr>
+                                    <td style="padding-left: 24px; padding-top: 5px; padding-bottom: 2px;">
+                                        <div class="bold">{{ $itemHeading }}</div>
+                                        <div class="italic" style="padding-left: 8px;">FOR</div>
+                                    </td>
+                                    <td class="text-center" style="padding-top: 5px; vertical-align: top;">{{ $itemHsn }}</td>
+                                    <td class="text-center" style="padding-top: 5px; vertical-align: top;">{{ $itemGst }}</td>
+                                    <td></td><td></td><td></td>
+                                </tr>
+                            @endif
                             <tr class="item-row">
                                 <td style="padding-left: 24px;">
-                                    @if($itemCount === 1)
-                                        <div class="bold">{{ $particularsHeading }}</div>
-                                        <div class="italic" style="padding-left: 8px;">FOR</div>
+                                    @if($itemHeading !== null)
+                                        <div class="italic" style="padding-left: 8px;">{!! nl2br(e($cleanBody)) !!}</div>
+                                    @else
+                                        <div style="padding-left: 8px;">{!! nl2br(e($cleanBody)) !!}</div>
                                     @endif
-                                    <div class="italic" style="padding-left: 8px;">{!! nl2br(e($cleanBody)) !!}</div>
                                 </td>
-                                <td class="text-center">{{ $item->hsn_sac }}</td>
-                                <td class="text-center">{{ rtrim(rtrim(number_format((float) $item->gst_rate, 2, '.', ''), '0'), '.') }} %</td>
+                                <td class="text-center">{{ ($itemHeading === null || $itemHsn !== $lastHsn) ? $itemHsn : '' }}</td>
+                                <td class="text-center">{{ $itemHeading === null ? ((float) $item->gst_rate > 0 ? $itemGst : '') : ($itemGst !== $lastGst ? $itemGst : '') }}</td>
                                 <td class="text-right">{{ $item->rate !== null ? number_format((float) $item->rate, 2) : '' }}</td>
                                 <td class="text-center">{{ $item->per }}</td>
                                 <td class="text-right bold">{{ number_format((float) $item->taxable_amount, 2) }}</td>

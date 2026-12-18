@@ -50,8 +50,16 @@
         $bankIfsc = trim($parts[1] ?? '');
 
         $particularsHeading = $company['default_particulars_prefix'] ?? 'Property Valuation Fees of';
-        $totalRows = max(6, $invoice->items->count());
-        $emptyRows = max(0, $totalRows - $invoice->items->count());
+        $distinctItemHeadings = $invoice->items
+            ->map(fn ($it) => \App\Support\InvoiceHelper::resolveItemHeading($it, $particularsHeading))
+            ->filter()
+            ->unique()
+            ->values();
+        $hasMultipleHeadings = $distinctItemHeadings->count() > 1;
+        $headerHeading = $hasMultipleHeadings ? '' : ($distinctItemHeadings->first() ?: $particularsHeading);
+
+        $totalRows = max(6, $invoice->items->count() + ($hasMultipleHeadings ? $distinctItemHeadings->count() : 0));
+        $emptyRows = max(0, $totalRows - $invoice->items->count() - ($hasMultipleHeadings ? $distinctItemHeadings->count() : 0));
         $buyerPan = $invoice->buyer_pan ?: (strlen((string) $invoice->buyer_gstin) >= 12 ? substr((string) $invoice->buyer_gstin, 2, 10) : '');
     @endphp
 
@@ -153,15 +161,25 @@
                         </tr>
                         <tr>
                             <th></th>
-                            <th style="font-size: 10px;">{{ $particularsHeading }}</th>
+                            <th style="font-size: 10px;">{{ $headerHeading }}</th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody>
+                        @php $lastHeading = null; @endphp
                         @foreach($invoice->items as $item)
                             @php
-                                $displayTitle = \App\Support\InvoiceHelper::stripParticularsPrefix($item->particulars, $particularsHeading);
+                                $itemHeading = \App\Support\InvoiceHelper::resolveItemHeading($item, $particularsHeading);
+                                $displayTitle = \App\Support\InvoiceHelper::stripParticularsPrefix($item->particulars, $itemHeading ?: $particularsHeading);
                             @endphp
+                            @if($hasMultipleHeadings && $itemHeading !== null && $itemHeading !== $lastHeading)
+                                @php $lastHeading = $itemHeading; @endphp
+                                <tr>
+                                    <td></td>
+                                    <td class="bold" style="font-size: 10.5px;">{{ $itemHeading }}</td>
+                                    <td></td>
+                                </tr>
+                            @endif
                             <tr>
                                 <td class="text-center">{{ $item->sl_no }}</td>
                                 <td style="font-size: 12px;">{!! nl2br(e($displayTitle)) !!}</td>

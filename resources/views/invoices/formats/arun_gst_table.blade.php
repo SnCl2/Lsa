@@ -62,9 +62,16 @@
         $sgstRate = (float) $invoice->sgst_rate > 0 ? $invoice->sgst_rate : round(((float) $invoice->gst_rate) / 2, 2);
         $igstRate = (float) $invoice->igst_rate > 0 ? $invoice->igst_rate : (float) $invoice->gst_rate;
         $particularsHeading = $company['default_particulars_prefix'] ?? 'Property Valuation Fees of';
+        $distinctItemHeadings = $invoice->items
+            ->map(fn ($it) => \App\Support\InvoiceHelper::resolveItemHeading($it, $particularsHeading))
+            ->filter()
+            ->unique()
+            ->values();
+        $hasMultipleHeadings = $distinctItemHeadings->count() > 1;
+        $headerHeading = $hasMultipleHeadings ? '' : ($distinctItemHeadings->first() ?: $particularsHeading);
 
-        $totalRows = max(10, $invoice->items->count());
-        $emptyRows = max(0, $totalRows - $invoice->items->count());
+        $totalRows = max(10, $invoice->items->count() + ($hasMultipleHeadings ? $distinctItemHeadings->count() : 0));
+        $emptyRows = max(0, $totalRows - $invoice->items->count() - ($hasMultipleHeadings ? $distinctItemHeadings->count() : 0));
     @endphp
 
     <div class="center-bold" style="font-size: 12px; text-decoration: underline;">TAX INVOICE</div>
@@ -159,17 +166,27 @@
                         </tr>
                         <tr>
                             <th></th>
-                            <th>{{ $particularsHeading }}</th>
+                            <th>{{ $headerHeading }}</th>
                             <th>FILE NO.</th>
                             <th></th><th></th><th></th><th></th><th></th><th></th>
                         </tr>
                     </thead>
                     <tbody>
+                        @php $lastHeading = null; @endphp
                         @foreach($invoice->items as $item)
                             @php
-                                $displayTitle = \App\Support\InvoiceHelper::stripParticularsPrefix($item->particulars, $particularsHeading);
+                                $itemHeading = \App\Support\InvoiceHelper::resolveItemHeading($item, $particularsHeading);
+                                $displayTitle = \App\Support\InvoiceHelper::stripParticularsPrefix($item->particulars, $itemHeading ?: $particularsHeading);
                                 $fileNo = $item->work?->custom_id ?: '';
                             @endphp
+                            @if($hasMultipleHeadings && $itemHeading !== null && $itemHeading !== $lastHeading)
+                                @php $lastHeading = $itemHeading; @endphp
+                                <tr>
+                                    <td></td>
+                                    <td class="bold">{{ $itemHeading }}</td>
+                                    <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+                                </tr>
+                            @endif
                             <tr>
                                 <td class="text-center">{{ $item->sl_no }}</td>
                                 <td>{!! nl2br(e($displayTitle)) !!}</td>
