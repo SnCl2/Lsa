@@ -598,5 +598,33 @@
         projectInputEl.addEventListener('change', updateProjectDetails);
         updateProjectDetails();
     }
+
+    const valuerSelectEl = document.getElementById('valuer');
+    const customIdInputEl = document.getElementById('custom_id');
+    if (valuerSelectEl && customIdInputEl) {
+        async function previewCreateCustomId() {
+            const selectedValuer = valuerSelectEl.value || '';
+            if (!selectedValuer) {
+                customIdInputEl.value = '';
+                return;
+            }
+            try {
+                const url = `{{ route('works.nextCustomId') }}?valuer=${encodeURIComponent(selectedValuer)}`;
+                const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (valuerSelectEl.value === selectedValuer && data.custom_id) {
+                    customIdInputEl.value = data.custom_id;
+                }
+            } catch (err) {
+                // Keep placeholder if preview fails; server generates on save
+            }
+        }
+
+        valuerSelectEl.addEventListener('change', previewCreateCustomId);
+        if (valuerSelectEl.value) {
+            previewCreateCustomId();
+        }
+    }
 </script>
 @endsection

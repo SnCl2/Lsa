@@ -23,8 +23,15 @@
         <div class="form-row">
             <div class="form-group col-md-6">
                 <label for="custom_id">Custom ID</label>
-                <input type="text" class="form-control bg-light" id="custom_id" value="{{ $work->custom_id }}" readonly disabled>
-                <small class="form-text text-muted">Auto-generated sequence number (immutable).</small>
+                <input type="text"
+                       class="form-control bg-light"
+                       id="custom_id"
+                       value="{{ $work->custom_id }}"
+                       data-original-valuer="{{ $work->valuer }}"
+                       data-original-custom-id="{{ $work->custom_id }}"
+                       readonly
+                       disabled>
+                <small class="form-text text-muted" id="custom_id_help">Auto-generated sequence number (updates automatically if Valuer changes).</small>
             </div>
             @if(auth()->user()->roles->contains('name', 'Super Admin') || auth()->user()->roles->contains('name', 'KKDA Admin'))
             <div class="form-group col-md-6">
@@ -521,6 +528,61 @@
                     projectInputEl.addEventListener('input', updateProjectDetails);
                     projectInputEl.addEventListener('change', updateProjectDetails);
                     updateProjectDetails();
+                }
+
+                const valuerSelectEl = document.getElementById('valuer');
+                const customIdInputEl = document.getElementById('custom_id');
+                const customIdHelpEl = document.getElementById('custom_id_help');
+                if (valuerSelectEl && customIdInputEl) {
+                    const originalValuer = customIdInputEl.dataset.originalValuer || '';
+                    const originalCustomId = customIdInputEl.dataset.originalCustomId || '';
+
+                    async function updateCustomIdPreview() {
+                        const selectedValuer = valuerSelectEl.value || '';
+
+                        if (!selectedValuer) {
+                            customIdInputEl.value = originalCustomId;
+                            if (customIdHelpEl) {
+                                customIdHelpEl.textContent = originalCustomId
+                                    ? 'Keeping existing Custom ID (select a Valuer to assign a new one).'
+                                    : 'Select a Valuer to auto-generate a Custom ID on save.';
+                            }
+                            return;
+                        }
+
+                        if (selectedValuer === originalValuer && originalCustomId) {
+                            customIdInputEl.value = originalCustomId;
+                            if (customIdHelpEl) {
+                                customIdHelpEl.textContent = 'Auto-generated sequence number (updates automatically if Valuer changes).';
+                            }
+                            return;
+                        }
+
+                        if (customIdHelpEl) {
+                            customIdHelpEl.textContent = 'Checking next available Custom ID...';
+                        }
+
+                        try {
+                            const url = `{{ route('works.nextCustomId') }}?valuer=${encodeURIComponent(selectedValuer)}`;
+                            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                            if (!res.ok) throw new Error('Failed to fetch next Custom ID');
+                            const data = await res.json();
+                            if (valuerSelectEl.value !== selectedValuer) return;
+
+                            customIdInputEl.value = data.custom_id || originalCustomId;
+                            if (customIdHelpEl) {
+                                customIdHelpEl.textContent = data.custom_id
+                                    ? `Next available Custom ID for Valuer ${selectedValuer.toUpperCase()} (will be assigned on save).`
+                                    : 'Auto-generated sequence number.';
+                            }
+                        } catch (err) {
+                            if (valuerSelectEl.value === selectedValuer && customIdHelpEl) {
+                                customIdHelpEl.textContent = 'New Custom ID for selected Valuer will be assigned on save.';
+                            }
+                        }
+                    }
+
+                    valuerSelectEl.addEventListener('change', updateCustomIdPreview);
                 }
             </script>
             @endsection

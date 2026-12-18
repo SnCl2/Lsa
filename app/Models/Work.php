@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use App\Models\User;
 use App\Models\Relative;
 use App\Models\Inspection;
@@ -110,24 +112,28 @@ class Work extends Model
         'gst_amount' => 'decimal:2',
     ];
 
-    public static function generateNextCustomId($valuer)
+    public static function generateNextCustomId($valuer, ?CarbonInterface $now = null)
     {
-        $prefix = strtoupper(now()->format('M')); // e.g., NOV, DEC
+        $now = $now ?? now();
+        $prefix = strtoupper($now->format('M')); // e.g., NOV, DEC
 
-        // Scan every record of this valuer's current-month series to find the
-        // highest sequence number. (The old last-20-rows window could miss the
-        // true max and hand out an already-used number; the month prefix keeps
-        // this set small — one month of work per valuer.)
-        $recentWorks = static::where('valuer', $valuer)
+        // Continue sequence across months within the active financial year (Apr 1 - Mar 31)
+        // and reset only at the start of a new financial year in April.
+        $fyStartYear = $now->month >= 4 ? $now->year : $now->year - 1;
+        $fyStart = $now->copy()->setDate($fyStartYear, 4, 1)->startOfDay();
+        $fyEnd = $fyStart->copy()->addYear();
+
+        $customIds = static::where('valuer', $valuer)
             ->whereNotNull('custom_id')
-            ->where('custom_id', 'like', $prefix . '-%')
-            ->get();
+            ->where('custom_id', 'like', '%-%')
+            ->where('created_at', '>=', $fyStart)
+            ->where('created_at', '<', $fyEnd)
+            ->pluck('custom_id');
 
         $maxNumber = 0;
-        foreach ($recentWorks as $w) {
-            $parts = explode('-', $w->custom_id);
-            if (count($parts) === 2 && is_numeric($parts[1])) {
-                $num = (int) $parts[1];
+        foreach ($customIds as $customId) {
+            if (preg_match('/^[A-Z]{3}-(\d+)$/', $customId, $matches)) {
+                $num = (int) $matches[1];
                 if ($num > $maxNumber) {
                     $maxNumber = $num;
                 }
@@ -136,7 +142,35 @@ class Work extends Model
 
         $nextNumber = ($maxNumber > 0) ? ($maxNumber + 1) : 1;
 
-        return $prefix . '-' . str_pad($nextNumber, 2, '0', STR_PAD_LEFT);
+        return $prefix . '-' . str_pad((string) $nextNumber, 2, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Persist the work, retrying if a concurrent write claims the same (valuer, custom_id).
+     */
+    public function saveWithUniqueCustomId(int $maxAttempts = 5): bool
+    {
+        $originalCustomId = $this->exists ? $this->getOriginal('custom_id') : null;
+        $shouldRetryCustomId = !empty($this->valuer) && ($this->isDirty('valuer') || empty($originalCustomId));
+
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            try {
+                return $this->save();
+            } catch (QueryException $e) {
+                $isUniqueViolation = str_contains($e->getMessage(), 'works_valuer_custom_id_unique')
+                    || str_contains($e->getMessage(), 'UNIQUE constraint failed: works.valuer, works.custom_id')
+                    || ($e->errorInfo[1] ?? null) === 1062;
+
+                if (!$shouldRetryCustomId || !$isUniqueViolation || $attempt === $maxAttempts) {
+                    throw $e;
+                }
+
+                // Reset custom_id so the creating/updating hook computes the next available ID.
+                $this->custom_id = $originalCustomId;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -148,6 +182,14 @@ class Work extends Model
 
         static::creating(function ($work) {
             if (empty($work->custom_id) && !empty($work->valuer)) {
+                $work->custom_id = static::generateNextCustomId($work->valuer);
+            }
+        });
+
+        static::updating(function ($work) {
+            if ($work->isDirty('valuer') && !empty($work->valuer) && !$work->isDirty('custom_id')) {
+                $work->custom_id = static::generateNextCustomId($work->valuer);
+            } elseif (empty($work->custom_id) && !empty($work->valuer) && !$work->isDirty('custom_id')) {
                 $work->custom_id = static::generateNextCustomId($work->valuer);
             }
         });

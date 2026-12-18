@@ -106,6 +106,7 @@ Route::middleware(['auth'])->group(function () {
 
 Route::middleware(['auth'])->group(function () {
     Route::middleware('role:Super Admin,KKDA Admin,In-Charge')->group(function () {
+        Route::get('works/next-custom-id', [WorkController::class, 'nextCustomId'])->name('works.nextCustomId');
         Route::get('works/create', [WorkController::class, 'create'])->name('works.create');
         Route::post('works', [WorkController::class, 'store'])->name('works.store');
         Route::get('works/{work}/edit', [WorkController::class, 'edit'])->name('works.edit');

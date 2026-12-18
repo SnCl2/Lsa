@@ -513,7 +513,8 @@ class WorkController extends Controller
             // Always auto-generate custom_id on creation based on the selected valuer
             unset($validatedData['custom_id']);
 
-            $work = Work::create($validatedData);
+            $work = new Work($validatedData);
+            $work->saveWithUniqueCustomId();
             
             // Auto-assign if status is special at creation
             if (($validatedData['status'] ?? null) === 'Reporting') {
@@ -578,14 +579,7 @@ class WorkController extends Controller
 
             // Validate Input
             $validatedData = $request->validate([
-                'custom_id' => [
-                    'nullable',
-                    'string',
-                    'max:255',
-                    Rule::unique('works', 'custom_id')->where(function ($query) use ($request) {
-                        return $query->where('valuer', $request->input('valuer'));
-                    })->ignore($id),
-                ],
+                'custom_id' => 'nullable|string|max:255',
                 'assignment_date' => 'nullable|date',
                 'rmls_number' => 'nullable|string|max:255',
                 'name_of_applicant' => 'required|string|max:255',
@@ -621,15 +615,9 @@ class WorkController extends Controller
             // Find Work Entry
             $work = Work::findOrFail($id);
 
-            // If valuer changed, assign the next sequence ID for the new valuer
-            if (!empty($validatedData['valuer']) && $validatedData['valuer'] !== $work->valuer) {
-                $validatedData['custom_id'] = Work::generateNextCustomId($validatedData['valuer']);
-            } elseif (empty($work->custom_id) && !empty($validatedData['valuer'])) {
-                $validatedData['custom_id'] = Work::generateNextCustomId($validatedData['valuer']);
-            } else {
-                // Otherwise prevent manual modification of custom_id
-                unset($validatedData['custom_id']);
-            }
+            // Prevent manual modification of custom_id; Work::updating assigns the next
+            // sequence ID automatically whenever valuer changes or custom_id is empty.
+            unset($validatedData['custom_id']);
 
             if (!$canManageAdminFields) {
                 unset(
@@ -667,8 +655,9 @@ class WorkController extends Controller
                 $validatedData['pdf_1'] = $filePath;
             }
     
-            // Update Work
-            $work->update($validatedData);
+            // Update Work (regenerating custom_id on valuer change with collision retry)
+            $work->fill($validatedData);
+            $work->saveWithUniqueCustomId();
 
             if (($validatedData['status'] ?? null) === 'Reporting') {
                 $this->autoAssignRole($work, 'Reporter', 'Reporting', 'assignee_reporter');
@@ -684,6 +673,22 @@ class WorkController extends Controller
         }
     }
 
+
+    /**
+     * Preview the next available custom_id for a selected valuer.
+     */
+    public function nextCustomId(Request $request)
+    {
+        $validated = $request->validate([
+            'valuer' => ['nullable', 'string', Rule::exists('valuers', 'code')],
+        ]);
+
+        $valuer = $validated['valuer'] ?? null;
+
+        return response()->json([
+            'custom_id' => !empty($valuer) ? Work::generateNextCustomId($valuer) : null,
+        ]);
+    }
 
     public function destroy($id)
     {

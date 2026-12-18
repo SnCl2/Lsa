@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Role;
+use App\Models\User;
 use App\Models\Work;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class CustomIdGenerationTest extends TestCase
@@ -79,5 +82,115 @@ class CustomIdGenerationTest extends TestCase
         $work = Work::factory()->create(['valuer' => 'b', 'custom_id' => $prefix . '-01']);
 
         $this->assertSame($prefix . '-01', $work->custom_id);
+    }
+
+    public function test_sequence_continues_across_months_and_resets_in_new_financial_year()
+    {
+        Carbon::setTestNow(Carbon::create(2026, 11, 26, 12, 0, 0));
+        Work::factory()->create(['valuer' => 'b', 'custom_id' => 'NOV-238']);
+
+        Carbon::setTestNow(Carbon::create(2026, 12, 1, 12, 0, 0));
+        $decWork = Work::factory()->create(['valuer' => 'b']);
+        $this->assertSame('DEC-239', $decWork->custom_id);
+
+        Carbon::setTestNow(Carbon::create(2027, 1, 5, 12, 0, 0));
+        $janWork = Work::factory()->create(['valuer' => 'b']);
+        $this->assertSame('JAN-240', $janWork->custom_id);
+
+        // New financial year starts April 1 -> sequence resets to APR-01
+        Carbon::setTestNow(Carbon::create(2027, 4, 1, 10, 0, 0));
+        $aprWork = Work::factory()->create(['valuer' => 'b']);
+        $this->assertSame('APR-01', $aprWork->custom_id);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_non_numeric_suffixes_do_not_break_sequence()
+    {
+        $prefix = strtoupper(now()->format('M'));
+        Work::factory()->create(['valuer' => 'b', 'custom_id' => $prefix . '-14.1']);
+        Work::factory()->create(['valuer' => 'b', 'custom_id' => $prefix . '-185A']);
+        Work::factory()->create(['valuer' => 'b', 'custom_id' => $prefix . '-10']);
+
+        $this->assertSame($prefix . '-11', Work::generateNextCustomId('b'));
+    }
+
+    public function test_model_update_changing_valuer_assigns_next_custom_id_of_target_valuer()
+    {
+        $prefix = strtoupper(now()->format('M'));
+        Work::factory()->create(['valuer' => 'a', 'custom_id' => $prefix . '-2078']);
+        $work = Work::factory()->create(['valuer' => 'a']); // gets 2079
+        $this->assertSame($prefix . '-2079', $work->custom_id);
+
+        Work::factory()->create(['valuer' => 'b', 'custom_id' => $prefix . '-238']);
+
+        $work->update(['valuer' => 'b']);
+
+        $this->assertSame('b', $work->fresh()->valuer);
+        $this->assertSame($prefix . '-239', $work->fresh()->custom_id);
+    }
+
+    public function test_http_update_changing_valuer_regenerates_custom_id_even_if_old_custom_id_submitted()
+    {
+        $prefix = strtoupper(now()->format('M'));
+        $admin = User::factory()->create();
+        $admin->roles()->attach(Role::firstOrCreate(['name' => 'Super Admin'])->id);
+
+        // Target valuer 'b' already owns -01 and -02; work on 'a' also owns -01
+        Work::factory()->create(['valuer' => 'b', 'custom_id' => $prefix . '-01']);
+        Work::factory()->create(['valuer' => 'b', 'custom_id' => $prefix . '-02']);
+        $work = Work::factory()->create(['valuer' => 'a', 'custom_id' => $prefix . '-01']);
+
+        $response = $this->actingAs($admin)->put(route('works.update', $work->id), [
+            'name_of_applicant' => $work->name_of_applicant,
+            'number_of_applicants' => '1',
+            'valuer' => 'b',
+            'custom_id' => $prefix . '-01', // stale custom_id that already exists on 'b'
+        ]);
+
+        $response->assertRedirect(route('works.myWorks'));
+        $response->assertSessionHasNoErrors();
+        $this->assertSame('b', $work->fresh()->valuer);
+        $this->assertSame($prefix . '-03', $work->fresh()->custom_id);
+    }
+
+    public function test_http_update_without_valuer_change_preserves_custom_id()
+    {
+        $prefix = strtoupper(now()->format('M'));
+        $admin = User::factory()->create();
+        $admin->roles()->attach(Role::firstOrCreate(['name' => 'Super Admin'])->id);
+
+        $work = Work::factory()->create(['valuer' => 'a', 'custom_id' => $prefix . '-10']);
+
+        $response = $this->actingAs($admin)->put(route('works.update', $work->id), [
+            'name_of_applicant' => 'Updated Applicant',
+            'number_of_applicants' => '2',
+            'valuer' => 'a',
+            'custom_id' => $prefix . '-999',
+        ]);
+
+        $response->assertSessionHasNoErrors();
+        $this->assertSame($prefix . '-10', $work->fresh()->custom_id);
+    }
+
+    public function test_next_custom_id_endpoint_returns_available_id_for_authorized_user_only()
+    {
+        $prefix = strtoupper(now()->format('M'));
+        Work::factory()->create(['valuer' => 'b', 'custom_id' => $prefix . '-253']);
+
+        $inCharge = User::factory()->create();
+        $inCharge->roles()->attach(Role::firstOrCreate(['name' => 'In-Charge'])->id);
+
+        $this->actingAs($inCharge)
+            ->getJson(route('works.nextCustomId', ['valuer' => 'b']))
+            ->assertOk()
+            ->assertJson(['custom_id' => $prefix . '-254']);
+
+        $bankUser = User::factory()->create();
+        $bankUser->roles()->attach(Role::firstOrCreate(['name' => 'Bank Branch'])->id);
+
+        $this->actingAs($bankUser)
+            ->getJson(route('works.nextCustomId', ['valuer' => 'b']))
+            ->assertStatus(403);
     }
 }
